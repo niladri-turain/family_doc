@@ -109,7 +109,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             AppSizes.screenPadding,
             AppSizes.lg,
             AppSizes.screenPadding,
-            AppSizes.xl,
+            // Room for the Ask button over the last item.
+            96,
           ),
           children: [
             Text('Profile', style: AppTextStyles.title.copyWith(fontSize: 24)),

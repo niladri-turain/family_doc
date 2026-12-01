@@ -1,6 +1,8 @@
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 
+import '../../features/assistant/data/ai_consent.dart';
+import '../../features/assistant/data/gemini_assistant.dart';
 import '../../features/assistant/data/assistant_engine.dart';
 import '../../features/assistant/data/local_assistant.dart';
 import '../../features/auth/data/auth_service.dart';
@@ -25,6 +27,14 @@ import '../storage/token_storage.dart';
 
 /// Global service locator. Get anything with `sl<ApiClient>()`.
 final GetIt sl = GetIt.instance;
+
+/// Set at build time: `--dart-define-from-file=env.json` (see
+/// env.example.json). Never written in the code.
+const geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
+const geminiModel = String.fromEnvironment(
+  'GEMINI_MODEL',
+  defaultValue: GeminiAssistant.defaultModel,
+);
 
 /// Registers every dependency once at app start.
 /// Tests can pass a fake [httpClient] / [tokenStorage].
@@ -86,7 +96,18 @@ Future<void> setupLocator({
   sl.registerLazySingleton<ReminderService>(
     () => reminderService ?? ReminderService(),
   );
+  // With --dart-define=GEMINI_API_KEY=… the chat uses Gemini for
+  // explaining and "why / how" questions; without it, only the phone.
+  sl.registerLazySingleton<AiConsent>(() => AiConsent());
   sl.registerLazySingleton<AssistantEngine>(
-    () => assistant ?? const LocalAssistant(),
+    () =>
+        assistant ??
+        (geminiApiKey.isEmpty
+            ? const LocalAssistant()
+            : GeminiAssistant(
+                client: sl(),
+                apiKey: geminiApiKey,
+                model: geminiModel,
+              )),
   );
 }

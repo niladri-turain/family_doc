@@ -71,6 +71,13 @@ class MemoryDocumentStore implements DocumentStore {
     return renamed;
   }
 
+  @override
+  Future<SavedDocument> setAiText(SavedDocument document, String aiText) async {
+    final updated = document.copyWith(aiText: aiText);
+    documents[documents.indexWhere((d) => d.id == document.id)] = updated;
+    return updated;
+  }
+
   static String _ext(String name) =>
       name.contains('.') ? name.split('.').last.toLowerCase() : '';
 

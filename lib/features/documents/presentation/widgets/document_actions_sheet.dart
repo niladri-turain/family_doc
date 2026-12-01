@@ -6,9 +6,17 @@ import '../../data/models/saved_document.dart';
 import '../document_format.dart';
 import 'file_badge.dart';
 
-enum DocumentAction { open, rename, expiry, removeExpiry, share, delete }
+enum DocumentAction {
+  open,
+  explain,
+  rename,
+  expiry,
+  removeExpiry,
+  share,
+  delete,
+}
 
-/// Open / Rename / Expiry date / Share / Delete for one saved document
+/// Open / Explain / Rename / Expiry date / Share / Delete for one saved document
 /// (⋮ on the row or a long press).
 Future<DocumentAction?> showDocumentActionsSheet(
   BuildContext context,
@@ -64,6 +72,12 @@ Future<DocumentAction?> showDocumentActionsSheet(
               DocumentAction.open,
               Icons.visibility_outlined,
               'Open',
+            ),
+            item(
+              context,
+              DocumentAction.explain,
+              Icons.auto_awesome_outlined,
+              'Explain in full',
             ),
             item(
               context,

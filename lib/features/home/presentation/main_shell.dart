@@ -6,6 +6,7 @@ import '../../../core/di/service_locator.dart';
 import '../../../core/network/connection_status.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../assistant/presentation/ask_button.dart';
 import '../../assistant/presentation/assistant_screen.dart';
 import '../../documents/data/models/saved_document.dart';
 import '../../documents/presentation/providers/document_provider.dart';
@@ -111,7 +112,12 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final family = context.watch<FamilyProvider>();
+    // Hidden only while the family is empty: its welcome screen has its
+    // own buttons at the bottom, and there is nothing to ask about yet.
+    final showAsk = !family.hasLoaded || family.members.isNotEmpty;
     return Scaffold(
+      floatingActionButton: showAsk ? const AskButton() : null,
       body: IndexedStack(
         index: _current.index,
         children: [

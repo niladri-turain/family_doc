@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -13,29 +16,40 @@ import '../../documents/presentation/providers/document_provider.dart';
 import '../../documents/presentation/widgets/document_thumbnail.dart';
 import '../../documents/presentation/widgets/expiry_widgets.dart';
 import '../../family/presentation/providers/family_provider.dart';
+import '../data/ai_consent.dart';
 import '../data/assistant_engine.dart';
+import '../data/gemini_assistant.dart';
 
 /// Route argument for [AssistantScreen]: a question to ask right away
 /// (e.g. from a reminder).
 class AssistantArgs {
-  const AssistantArgs({this.question});
+  const AssistantArgs({this.question, this.explainDocumentId});
 
   final String? question;
+
+  /// Opened from a document's ⋮ → Explain: answer with that document in
+  /// full ([question] is shown as the user's message).
+  final String? explainDocumentId;
 }
 
 class _Message {
   const _Message.user(this.text)
     : fromUser = true,
+      fromAi = false,
       documents = const [],
       suggestions = const [];
 
   _Message.reply(AssistantReply reply)
     : fromUser = false,
+      fromAi = reply.fromAi,
       text = reply.text,
       documents = reply.documents,
       suggestions = reply.suggestions;
 
   final bool fromUser;
+
+  /// Written by Gemini.
+  final bool fromAi;
   final String text;
   final List<SavedDocument> documents;
   final List<String> suggestions;
@@ -81,7 +95,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
     ]).catchError((_) => <void>[]);
     if (!mounted) return;
     final question = args?.question;
-    if (question != null) {
+    final explainId = args?.explainDocumentId;
+    final data = _data;
+    final toExplain = data.documents.where((d) => d.id == explainId);
+    if (toExplain.isNotEmpty) {
+      setState(() => _messages.add(_Message.user(question ?? 'Explain')));
+      await _show(sl<AssistantEngine>().explain(toExplain.first, data));
+    } else if (question != null) {
       await _send(question);
     } else {
       await _reply('hi');
@@ -100,7 +120,41 @@ class _AssistantScreenState extends State<AssistantScreen> {
       ],
       members: members,
       categories: context.read<CategoryProvider>().categories,
+      recent: [
+        for (final d in _lastShown)
+          if (ids.contains(d.memberId)) d,
+      ],
+      // Everything before the question being answered now.
+      history: [
+        for (final m in _messages.take(
+          _messages.isNotEmpty && _messages.last.fromUser
+              ? _messages.length - 1
+              : _messages.length,
+        ))
+          ChatTurn(fromUser: m.fromUser, text: m.text),
+      ],
+      readFile: _readFile,
+      allowCloud: _allowCloud,
     );
+  }
+
+  bool get _usesGemini => sl<AssistantEngine>() is GeminiAssistant;
+
+  Future<Uint8List?> _readFile(SavedDocument document) async {
+    final path = await context.read<DocumentProvider>().pathOf(document);
+    final file = File(path);
+    return await file.exists() ? file.readAsBytes() : null;
+  }
+
+  /// Asked once: after a yes, documents are sent without asking again.
+  Future<bool> _allowCloud() => askGeminiConsent(context);
+
+  /// Documents in the newest answer that showed any.
+  List<SavedDocument> get _lastShown {
+    for (final m in _messages.reversed) {
+      if (!m.fromUser && m.documents.isNotEmpty) return m.documents;
+    }
+    return const [];
   }
 
   Future<void> _send(String text) async {
@@ -111,9 +165,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
     await _reply(question);
   }
 
-  Future<void> _reply(String question) async {
+  Future<void> _reply(String question) =>
+      _show(sl<AssistantEngine>().answer(question, _data));
+
+  Future<void> _show(Future<AssistantReply> answer) async {
     setState(() => _thinking = true);
-    final reply = await sl<AssistantEngine>().answer(question, _data);
+    final reply = await answer;
     if (!mounted) return;
     setState(() {
       _thinking = false;
@@ -226,7 +283,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      'Works on this phone · private',
+                      _usesGemini
+                          ? 'Gemini AI · documents sent only with your OK'
+                          : 'Works on this phone · private',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.caption,
@@ -257,12 +316,40 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ),
         border: m.fromUser ? null : Border.all(color: AppColors.border),
       ),
-      child: Text(
-        m.text,
-        style: AppTextStyles.body.copyWith(
-          color: m.fromUser ? AppColors.white : AppColors.textPrimary,
-          height: 1.4,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (m.fromAi)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.auto_awesome,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Gemini',
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          SelectableText(
+            m.text,
+            style: AppTextStyles.body.copyWith(
+              color: m.fromUser ? AppColors.white : AppColors.textPrimary,
+              height: 1.4,
+            ),
+          ),
+        ],
       ),
     );
     return Padding(

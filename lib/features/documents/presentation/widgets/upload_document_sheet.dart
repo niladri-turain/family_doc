@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,9 @@ import '../../../../core/widgets/app_text_field.dart';
 import '../../../categories/data/models/document_category.dart';
 import '../../../categories/presentation/category_style.dart';
 import '../../../family/data/models/family_member.dart';
+import '../../../assistant/data/ai_consent.dart';
+import '../../../assistant/data/assistant_engine.dart';
+import '../../../assistant/data/gemini_assistant.dart';
 import '../../data/file_actions.dart';
 import '../../data/reading/document_reader.dart';
 import '../../data/models/document_type.dart';
@@ -194,8 +199,14 @@ class _UploadSheetState extends State<_UploadSheet> {
     });
     if (_typeError || _nameError != null || _fileError != null) return;
     FocusScope.of(context).unfocus();
+    // With Gemini on, ask once whether the document may be read by it.
+    final engine = sl<AssistantEngine>();
+    final gemini = engine is GeminiAssistant ? engine : null;
+    final readIt = gemini != null && await askGeminiConsent(context);
+    if (!mounted) return;
+    final provider = context.read<DocumentProvider>();
     try {
-      final document = await context.read<DocumentProvider>().add(
+      final document = await provider.add(
         file: _file!,
         name: name,
         memberId: widget.member.id,
@@ -204,11 +215,24 @@ class _UploadSheetState extends State<_UploadSheet> {
         expiryDate: _expiry,
         text: _text,
       );
+      // Gemini reads the whole file in the background; the save is done.
+      if (readIt) unawaited(_readWhole(provider, gemini, document));
       if (mounted) Navigator.pop(context, document);
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Could not save this file. Please try again.');
       }
+    }
+  }
+
+  static Future<void> _readWhole(
+    DocumentProvider provider,
+    GeminiAssistant gemini,
+    SavedDocument document,
+  ) async {
+    final text = await gemini.readWhole(document, provider.fileBytes);
+    if (text != null && text.isNotEmpty) {
+      await provider.setAiText(document, text);
     }
   }
 

@@ -17,6 +17,7 @@ class SavedDocument {
     this.typeName,
     this.expiryDate,
     this.text,
+    this.aiText,
   });
 
   final String id;
@@ -40,6 +41,10 @@ class SavedDocument {
 
   /// Text read from the file on this phone (OCR), used by search and chat.
   final String? text;
+
+  /// Everything in the document as Gemini read it at upload (every page,
+  /// names, numbers, dates, clauses). Chat answers come from this.
+  final String? aiText;
 
   /// Days from [now] to the expiry date (negative once expired).
   int? daysToExpiry([DateTime? now]) {
@@ -77,6 +82,7 @@ class SavedDocument {
     DateTime? expiryDate,
     bool clearExpiry = false,
     String? text,
+    String? aiText,
   }) => SavedDocument(
     id: id,
     memberId: memberId,
@@ -91,6 +97,7 @@ class SavedDocument {
     createdAt: createdAt,
     expiryDate: clearExpiry ? null : (expiryDate ?? this.expiryDate),
     text: text ?? this.text,
+    aiText: aiText ?? this.aiText,
   );
 
   /// Lower-case extension without the dot ("pdf", "jpg"…), or "".
@@ -117,6 +124,7 @@ class SavedDocument {
         DateTime.tryParse(map['createdAt'] as String? ?? '') ?? DateTime.now(),
     expiryDate: DateTime.tryParse(map['expiryDate'] as String? ?? ''),
     text: map['text'] as String?,
+    aiText: map['aiText'] as String?,
   );
 
   Map<String, dynamic> toMap() => {
@@ -133,5 +141,6 @@ class SavedDocument {
     'createdAt': createdAt.toIso8601String(),
     'expiryDate': expiryDate?.toIso8601String(),
     'text': text,
+    'aiText': aiText,
   };
 }

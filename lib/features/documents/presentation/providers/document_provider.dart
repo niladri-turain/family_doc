@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/foundation.dart';
 
@@ -116,6 +118,22 @@ class DocumentProvider extends ChangeNotifier {
   Future<void> remove(SavedDocument document) async {
     await _store.remove(document);
     _documents = _documents.where((d) => d.id != document.id).toList();
+    notifyListeners();
+  }
+
+  /// The saved file's bytes, or null if it is missing.
+  Future<Uint8List?> fileBytes(SavedDocument document) async {
+    final file = File(await _store.pathOf(document));
+    return await file.exists() ? file.readAsBytes() : null;
+  }
+
+  Future<void> setAiText(SavedDocument document, String aiText) async {
+    // Deleted while Gemini was reading: nothing to keep.
+    if (!_documents.any((d) => d.id == document.id)) return;
+    final updated = await _store.setAiText(document, aiText);
+    _documents = [
+      for (final d in _documents) d.id == document.id ? updated : d,
+    ];
     notifyListeners();
   }
 

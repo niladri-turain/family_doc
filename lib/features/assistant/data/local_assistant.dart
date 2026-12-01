@@ -3,6 +3,7 @@ import '../../documents/presentation/document_format.dart';
 import '../../family/data/models/family_member.dart';
 import '../../family/data/models/relation.dart';
 import 'assistant_engine.dart';
+import 'document_explainer.dart';
 
 /// Answers on the phone, with no internet and no model download: it
 /// understands English, Banglish ("babar aadhaar dao") and Bengali
@@ -21,6 +22,18 @@ class LocalAssistant implements AssistantEngine {
     AssistantData data, {
     DateTime? now,
   }) async => _Answer(question, data, now ?? DateTime.now()).reply();
+
+  @override
+  Future<AssistantReply> explain(
+    SavedDocument document,
+    AssistantData data, {
+    DateTime? now,
+    bool banglish = false,
+  }) async => DocumentExplainer(
+    data,
+    now ?? DateTime.now(),
+    banglish: banglish,
+  ).explain(document);
 }
 
 // ───────────── Words ─────────────
@@ -71,6 +84,21 @@ const _expiryWords = {
   'meyad', 'meyaad', 'mead', 'deadline', 'date', 'last', 'till', 'until',
   'upto', 'end', 'ends', 'left', 'remaining', 'days', 'day', 'due', 'baki',
   'koto',
+};
+
+/// "Explain my Aadhaar", "babar passport puro bujhiye dao".
+const _explainWords = {
+  'explain', 'explanation', 'describe', 'detail', 'details', 'detailed', //
+  'full', 'fully', 'everything', 'summary', 'summarise', 'summarize',
+  'overview', 'bujhiye', 'bujhao', 'bojhao', 'bujha', 'bujhte', 'bistarito',
+  'bistarit', 'puro', 'sompurno', 'shompurno',
+};
+
+/// "this", "eta", "oigulo": the documents shown in the last answer.
+const _refWords = {
+  'this', 'that', 'it', 'these', 'those', 'them', 'eta', 'ota', 'eita', //
+  'oita', 'ei', 'oi', 'egulo', 'ogulo', 'eigulo', 'oigulo', 'seta', 'sheta',
+  'eitar', 'etar', 'otar', 'oitar',
 };
 
 /// "Thanks", "ok": no search, just a friendly answer.
@@ -149,6 +177,8 @@ const _bengali = {
   'স্বামী': 'swami', 'স্বামীর': 'swami',
   'ছেলে': 'chele', 'ছেলের': 'chele', 'মেয়ে': 'meye', 'মেয়ের': 'meye',
   'কবে': 'kobe', 'শেষ': 'shesh', 'মেয়াদ': 'meyad', 'এক্সপায়ার': 'expire',
+  'এটা': 'eta', 'ওটা': 'ota', 'এইটা': 'eita', 'ওইটা': 'oita',
+  'এগুলো': 'egulo', 'ওগুলো': 'ogulo', 'এটার': 'etar',
   'দাও': 'dao', 'দেখাও': 'dekhao', 'খুঁজে': 'khuje', 'খোঁজো': 'khujo',
   'হবে': 'hobe', 'সব': 'sob', 'কি': 'ki', 'কী': 'ki', 'কোন': 'kon',
   'কোনো': 'kono', 'ডকুমেন্ট': 'document', 'কাগজ': 'document',
@@ -157,6 +187,8 @@ const _bengali = {
   'ভোটার': 'voter', 'মার্কশিট': 'marksheet', 'সার্টিফিকেট': 'certificate',
   'বীমা': 'insurance', 'ইন্সুরেন্স': 'insurance', 'জন্ম': 'birth',
   'শীঘ্রই': 'shighroi', 'তাড়াতাড়ি': 'taratari',
+  'বুঝিয়ে': 'bujhiye', 'বোঝাও': 'bojhao', 'বুঝাও': 'bujhao',
+  'বিস্তারিত': 'bistarito', 'পুরো': 'puro', 'সম্পূর্ণ': 'sompurno',
 };
 
 /// Banglish words that say "answer in Banglish".
@@ -167,7 +199,13 @@ const _banglishMarkers = {
   'chai', 'koto', 'baki', 'cheler', 'meyer', 'bouer', 'ta', 'ti', 'er',
   'ki', 'hocche', 'hochhe', 'hoche', 'hoyeche', 'hoyni', 'geche', 'kon',
   'kono', 'sob', 'shob', 'ekhon', 'kagoj', 'dhonnobad', 'dhanyabad', 'thik',
-  'accha', 'koro', 'dekhi', 'diye', 'theke',
+  'accha', 'koro', 'dekhi', 'diye', 'theke', 'bujhiye', 'bujhao', 'bojhao',
+  'puro', 'bistarito',
+};
+
+/// [_bengali] with its keys spelled the way [_normalise] spells input.
+final _bengaliWords = {
+  for (final e in _bengali.entries) _normalise(e.key): e.value,
 };
 
 String _normalise(String s) => s.replaceAll('য়', 'য়').replaceAll('’', "'");
@@ -176,7 +214,7 @@ List<String> _tokens(String text) => _normalise(text)
     .toLowerCase()
     .split(RegExp(r"[^\p{L}\p{M}\p{N}]+", unicode: true))
     .where((t) => t.isNotEmpty)
-    .map((t) => _bengali[t] ?? t)
+    .map((t) => _bengaliWords[t] ?? t)
     .toList();
 
 /// "babar" → baba, "mayer" → ma, "rahuler" → rahul, "fathers" → father.
@@ -257,11 +295,26 @@ class _Answer {
     final pool = members == null
         ? data.documents
         : data.documents.where((d) => members.contains(d.memberId)).toList();
-    final expiry = tokens.any(_expiryWords.contains);
-    final soon = tokens.any(_soonWords.contains);
+    final explain = tokens.any(_explainWords.contains);
+    final expiry = !explain && tokens.any(_expiryWords.contains);
+    final soon = !explain && tokens.any(_soonWords.contains);
     final groups = _searchGroups();
 
+    // "Explain this", "eta kobe expire hobe": about what was just shown.
+    final recent = [
+      for (final d in data.recent)
+        if (members == null || members.contains(d.memberId)) d,
+    ];
+    final aboutRecent =
+        groups.isEmpty &&
+        recent.isNotEmpty &&
+        (explain || tokens.any(_refWords.contains));
+
+    if (aboutRecent && explain) return _explain(recent);
+    if (aboutRecent && (expiry || _pastOnly)) return _expiryOf(recent);
+
     if (groups.isEmpty) {
+      if (explain) return _whichToExplain(pool, members);
       if (_pastOnly) return _expired(pool, members);
       if (expiry || soon) return _expiring(pool, members);
       if (members != null || tokens.any(_allWords.contains)) {
@@ -283,9 +336,21 @@ class _Answer {
               'Onno kono shobdo diye try koro, ba category theke upload koro.',
         ),
         suggestions: _suggestions(),
+        kind: ReplyKind.notUnderstood,
       );
     }
+    if (explain) return _explain(found);
     return expiry ? _expiryOf(found) : _found(found, members);
+  }
+
+  /// Documents the question names ("why is my RC needed" → RC), or none.
+  List<SavedDocument> named() {
+    final (members, _) = _members();
+    final pool = members == null
+        ? data.documents
+        : data.documents.where((d) => members.contains(d.memberId)).toList();
+    final groups = _searchGroups();
+    return groups.isEmpty ? const [] : _match(pool, groups);
   }
 
   /// "Which documents have expired?", "Is my RC expired?": asks about the
@@ -349,7 +414,20 @@ class _Answer {
         }
       }
     }
-    if (byName.isNotEmpty) return (byName, null);
+    if (byName.isNotEmpty) {
+      // "Sunil Roy" beats every other "… Roy": keep the members with the
+      // most name parts asked for.
+      int hits(int id) {
+        final m = data.members.firstWhere((m) => m.id == id);
+        final parts = m.fullName.toLowerCase().split(RegExp(r'\s+'));
+        return parts
+            .where((p) => tokens.any((t) => _bases(t).contains(p)))
+            .length;
+      }
+
+      final best = byName.map(hits).reduce((a, b) => a > b ? a : b);
+      return ({...byName.where((id) => hits(id) == best)}, null);
+    }
     if (byRelation.isNotEmpty) return (byRelation, null);
     if (missing != null) return (null, missing);
     if (self) {
@@ -385,6 +463,8 @@ class _Answer {
           _helpWords.contains(t) ||
           _thanksWords.contains(t) ||
           _allWords.contains(t) ||
+          _explainWords.contains(t) ||
+          _refWords.contains(t) ||
           _relationWords.values.any((w) => w.contains(t))) {
         continue;
       }
@@ -459,6 +539,50 @@ class _Answer {
 
   // ───── Replies ─────
 
+  /// One match (or copies of the same document): explain it in full.
+  /// Several different ones: ask which, with a tap for each.
+  AssistantReply _explain(List<SavedDocument> docs) {
+    final first = docs.first;
+    final same = docs.every(
+      (d) =>
+          d.memberId == first.memberId &&
+          d.name.toLowerCase() == first.name.toLowerCase(),
+    );
+    if (docs.length == 1 || same) {
+      return DocumentExplainer(data, now, banglish: banglish).explain(first);
+    }
+    return AssistantReply(
+      text: _t(
+        'I found ${docs.length} documents. Which one should I explain?',
+        '${docs.length} ta document pelam. Kon ta bujhiye debo?',
+      ),
+      documents: docs,
+      suggestions: [for (final d in docs.take(4)) _askExplain(d)],
+    );
+  }
+
+  /// "Explain" with no document named.
+  AssistantReply _whichToExplain(List<SavedDocument> pool, Set<int>? members) {
+    if (pool.isEmpty) return _list(pool, members);
+    final newest = [...pool]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (newest.length == 1) {
+      return DocumentExplainer(
+        data,
+        now,
+        banglish: banglish,
+      ).explain(newest.single);
+    }
+    return AssistantReply(
+      text: _t(
+        'Which document should I explain? Tap one below, or type its name.',
+        'Kon document ta bujhiye debo? Niche tap koro, ba naam likho.',
+      ),
+      documents: newest.take(5).toList(),
+      suggestions: [for (final d in newest.take(4)) _askExplain(d)],
+    );
+  }
+
   AssistantReply _found(List<SavedDocument> docs, Set<int>? members) {
     final text = docs.length == 1
         ? _t('Here is ${_doc(docs.single)}.', 'Ei nao ${_docBn(docs.single)}.')
@@ -472,7 +596,10 @@ class _Answer {
     return AssistantReply(
       text: text,
       documents: docs,
-      suggestions: [if (docs.first.expiryDate != null) _askExpiry(docs.first)],
+      suggestions: [
+        if (docs.length == 1) _askExplain(docs.single),
+        if (docs.first.expiryDate != null) _askExpiry(docs.first),
+      ],
     );
   }
 
@@ -621,6 +748,7 @@ class _Answer {
           'hobe bolte pari. Sob kichu ei phone ei thake. Eguli try koro:',
     ),
     suggestions: _suggestions(),
+    kind: ReplyKind.notUnderstood,
   );
 
   List<String> _suggestions() {
@@ -634,6 +762,10 @@ class _Answer {
       _t('When does my RC expire?', 'Amar RC kobe expire hobe?'),
     ];
   }
+
+  /// "Explain my Aadhaar in full" / "Amar Aadhaar puro bujhiye dao".
+  String _askExplain(SavedDocument d) =>
+      explainQuestion(d, _member(d.memberId), banglish: banglish);
 
   /// A follow-up the user taps, so in their voice: "my", "amar".
   String _askExpiry(SavedDocument d) {
@@ -709,3 +841,35 @@ class _Answer {
   static String _capital(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
+
+/// The question that asks to explain [d], in the user's voice. Used for
+/// chat suggestions and the ⋮ → Explain action.
+String explainQuestion(
+  SavedDocument d,
+  FamilyMember? owner, {
+  bool banglish = false,
+}) {
+  final self = owner == null || owner.isSelf;
+  return banglish
+      ? '${self ? 'Amar' : '${owner.fullName}-er'} ${d.name} puro bujhiye dao'
+      : 'Explain ${self ? 'my' : "${owner.fullName}'s"} ${d.name} in full';
+}
+
+/// "Why", "how", "keno", "ki jonno", "what does it mean": questions that
+/// need reasoning, which an AI model answers better than the rules here.
+bool isReasoningQuestion(String question) {
+  const words = {
+    'why', 'how', 'mean', 'means', 'meaning', 'should', 'explain', //
+    'benefit', 'benefits', 'cover', 'covered', 'covers', 'claim', 'process',
+    'steps', 'procedure', 'difference', 'compare', 'summary', 'summarise',
+    'summarize', 'important', 'keno', 'kno', 'kenoo', 'kibhabe', 'kivabe',
+    'kemne', 'kemon', 'jonno', 'mane', 'matlab', 'bujhiye', 'bujhao',
+    'bojhao', 'puro', 'bistarito', 'dorkar', 'darkar', 'upokar', 'subidha',
+    'niyom', 'shorto', 'sorto',
+  };
+  return _tokens(question).any(words.contains);
+}
+
+/// Documents a question names, for an AI model to read.
+List<SavedDocument> documentsNamedIn(String question, AssistantData data) =>
+    _Answer(question, data, DateTime.now()).named();

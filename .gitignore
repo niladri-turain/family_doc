@@ -46,3 +46,6 @@ app.*.map.json
 
 # Claude Code local settings
 .claude/
+
+# Local secrets for --dart-define-from-file (copy env.example.json)
+env.json

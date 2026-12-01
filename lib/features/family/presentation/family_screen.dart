@@ -200,15 +200,6 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.surface,
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'ask',
-        tooltip: 'Ask about your documents',
-        onPressed: () => Navigator.pushNamed(context, AppRoutes.assistant),
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.white,
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
-        label: const Text('Ask'),
-      ),
       body: SafeArea(
         bottom: false,
         child: Column(

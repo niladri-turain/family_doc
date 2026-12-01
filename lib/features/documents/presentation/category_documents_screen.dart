@@ -11,6 +11,9 @@ import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_primary_button.dart';
 import '../../../core/widgets/category_icon_box.dart';
 import '../../../core/widgets/skeleton_line.dart';
+import '../../../core/routes/app_routes.dart';
+import '../../assistant/data/local_assistant.dart';
+import '../../assistant/presentation/assistant_screen.dart';
 import '../../categories/data/models/document_category.dart';
 import '../../categories/presentation/category_style.dart';
 import '../../family/data/models/family_member.dart';
@@ -149,6 +152,15 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
     switch (action) {
       case DocumentAction.open:
         await _open(document);
+      case DocumentAction.explain:
+        await Navigator.pushNamed(
+          context,
+          AppRoutes.assistant,
+          arguments: AssistantArgs(
+            question: explainQuestion(document, _args?.member),
+            explainDocumentId: document.id,
+          ),
+        );
       case DocumentAction.rename:
         await showRenameDocumentSheet(context, document);
       case DocumentAction.expiry:

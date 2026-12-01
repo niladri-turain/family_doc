@@ -257,6 +257,8 @@ void main() {
   ) async {
     await openProfile(tester);
     expect(find.byType(BottomNavigationBar), findsOneWidget);
+    // The Ask button is on every tab
+    expect(find.byTooltip('Ask about your documents'), findsOneWidget);
 
     await tester.tap(
       find.descendant(
@@ -277,6 +279,7 @@ void main() {
     expect(find.text('Total documents'), findsOneWidget);
     expect(find.text('Education'), findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
+    expect(find.byTooltip('Ask about your documents'), findsOneWidget);
 
     await tester.tap(
       find.descendant(

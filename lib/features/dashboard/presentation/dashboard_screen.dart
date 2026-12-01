@@ -154,7 +154,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               AppSizes.screenPadding,
               AppSizes.lg,
               AppSizes.screenPadding,
-              AppSizes.xl,
+              // Room for the Ask button over the last item.
+              96,
             ),
             children: [
               _header(family, member),

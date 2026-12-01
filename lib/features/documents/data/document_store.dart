@@ -32,6 +32,9 @@ abstract class DocumentStore {
   /// Changes the name and renames the file to match.
   Future<SavedDocument> rename(SavedDocument document, String name);
 
+  /// Keeps what Gemini read from the document.
+  Future<SavedDocument> setAiText(SavedDocument document, String aiText);
+
   /// Full path of the saved file on this phone.
   Future<String> pathOf(SavedDocument document);
 }
@@ -140,6 +143,14 @@ class HiveDocumentStore implements DocumentStore {
     final renamed = document.copyWith(name: name, storedName: storedName);
     await box.put(document.id, renamed.toMap());
     return renamed;
+  }
+
+  @override
+  Future<SavedDocument> setAiText(SavedDocument document, String aiText) async {
+    final box = await _openBox();
+    final updated = document.copyWith(aiText: aiText);
+    await box.put(document.id, updated.toMap());
+    return updated;
   }
 
   @override

@@ -148,13 +148,20 @@ void main() {
 
   test('Follow-up chips are in the user\'s voice', () async {
     var r = await ask('find my rc');
-    expect(r.suggestions, ['When does my RC expire?']);
+    expect(r.suggestions, ['Explain my RC in full', 'When does my RC expire?']);
     r = await ask('amar rc dao');
-    expect(r.suggestions, ['Amar RC kobe expire hobe?']);
+    expect(r.suggestions, [
+      'Amar RC puro bujhiye dao',
+      'Amar RC kobe expire hobe?',
+    ]);
     r = await ask("Rina's passport");
-    expect(r.suggestions, ["When does Rina Roy's Passport expire?"]);
-    // …and asking it works
-    expect(ids(await ask(r.suggestions.single)), ['3']);
+    expect(r.suggestions, [
+      "Explain Rina Roy's Passport in full",
+      "When does Rina Roy's Passport expire?",
+    ]);
+    // …and asking them works
+    expect(ids(await ask(r.suggestions.first)), ['3']);
+    expect(ids(await ask(r.suggestions.last)), ['3']);
   });
 
   group('English questions', () {
@@ -222,5 +229,132 @@ void main() {
       (await ask('passport ar licence dao')).text,
       startsWith('Family te'),
     );
+  });
+
+  group('explain in full', () {
+    final aadhaar = doc(
+      '6',
+      3,
+      'Ma Aadhaar photo',
+      type: 'Aadhaar',
+      text:
+          'GOVERNMENT OF INDIA\nRina Roy\nDOB: 05/01/1966\nFemale\n'
+          '4521 9834 1276\nAadhaar - Aam Admi ka Adhikar',
+    );
+    final withAadhaar = AssistantData(
+      members: data.members,
+      categories: data.categories,
+      documents: [...data.documents, aadhaar],
+    );
+    Future<AssistantReply> explain(String q) =>
+        const LocalAssistant().answer(q, withAadhaar, now: now);
+
+    test('Banglish: what it is, whose, validity and what is written', () async {
+      final r = await explain('babar aadhaar card puro bujhiye dao');
+      expect(ids(r), ['2']);
+      expect(r.text, startsWith('Sunil Roy-er Aadhaar Card er puro details:'));
+      expect(r.text, contains('UIDAI'));
+      expect(r.text, contains('Kar: Sunil Roy (Father)'));
+      expect(r.text, contains('Ei dhoroner document expire hoy na.'));
+      // No text read: says so instead of guessing
+      expect(r.text, contains('kono lekha porte parini'));
+    });
+
+    test('numbers and dates read from the photo', () async {
+      final r = await explain("Explain Rina Roy's Aadhaar photo in full");
+      expect(ids(r), ['6']);
+      expect(r.text, contains('Aadhaar number: 4521 9834 1276'));
+      expect(r.text, contains('Date of birth: 5 Jan 1966'));
+      expect(r.text, contains('Text on it'));
+      expect(r.text, contains('GOVERNMENT OF INDIA'));
+    });
+
+    test('English, expiry and vehicle number', () async {
+      final r = await ask('explain my RC');
+      expect(ids(r), ['1']);
+      expect(r.text, startsWith('Here is everything about your RC:'));
+      expect(r.text, contains('Registration Certificate'));
+      expect(r.text, contains('Category: Vehicle › Registration Certificate'));
+      expect(r.text, contains('Valid until 13 Mar 2031 (in 1567 days).'));
+      expect(r.text, contains('Vehicle number: WB02AB1234'));
+    });
+
+    test('expired documents say so', () async {
+      final r = await ask('driving licence details');
+      expect(ids(r), ['4']);
+      expect(
+        r.text,
+        contains('Expired on 10 Oct 2025, 413 days ago. Renew it soon.'),
+      );
+    });
+
+    test('Bengali script', () async {
+      final r = await ask('আমার আরসি বুঝিয়ে দাও');
+      expect(ids(r), ['1']);
+      expect(r.text, contains('puro details'));
+    });
+
+    test('several matches → asks which, one tap each', () async {
+      final r = await explain('aadhaar explain koro');
+      expect(ids(r), ['6', '2']);
+      expect(r.text, contains('Kon ta bujhiye debo?'));
+      expect(r.suggestions, [
+        'Rina Roy-er Ma Aadhaar photo puro bujhiye dao',
+        'Sunil Roy-er Aadhaar Card puro bujhiye dao',
+      ]);
+      final picked = await explain(r.suggestions.last);
+      expect(ids(picked), ['2']);
+    });
+
+    test('a found document offers to explain it', () async {
+      final r = await ask('show my RC');
+      expect(r.suggestions.first, 'Explain my RC in full');
+    });
+
+    test('engine.explain works for one document directly', () async {
+      final r = await const LocalAssistant().explain(
+        data.documents.last,
+        data,
+        now: now,
+      );
+      expect(r.text, contains('marksheet lists the subjects'));
+      expect(r.text, contains('Category: Education'));
+    });
+  });
+
+  group('follow-ups about the last answer', () {
+    AssistantData after(List<SavedDocument> shown) => AssistantData(
+      members: data.members,
+      categories: data.categories,
+      documents: data.documents,
+      recent: shown,
+    );
+    Future<AssistantReply> follow(String q, List<SavedDocument> shown) =>
+        const LocalAssistant().answer(q, after(shown), now: now);
+
+    test('"Explain this documents" explains what was just shown', () async {
+      final r = await follow('Explain this documents', [data.documents[4]]);
+      expect(ids(r), ['5']);
+      expect(r.text, startsWith('Here is everything about your Graduation'));
+    });
+
+    test('Banglish and Bengali: eta bujhiye dao / এটা কবে শেষ হবে', () async {
+      var r = await follow('eta puro bujhiye dao', [data.documents[0]]);
+      expect(ids(r), ['1']);
+      expect(r.text, contains('puro details'));
+      r = await follow('এটা কবে শেষ হবে', [data.documents[0]]);
+      expect(r.text, contains('13 Mar 2031'));
+    });
+
+    test('several shown → asks which of them', () async {
+      final r = await follow('explain these', data.documents.take(2).toList());
+      expect(ids(r), ['1', '2']);
+      expect(r.text, contains('Which one should I explain?'));
+    });
+
+    test('naming a document still wins over the last answer', () async {
+      final r = await follow('explain my RC', [data.documents[4]]);
+      expect(ids(r), ['1']);
+    });
   });
 }
