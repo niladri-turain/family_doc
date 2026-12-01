@@ -8,13 +8,15 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_primary_button.dart';
 import '../../../core/widgets/app_secondary_button.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
+import '../../documents/presentation/providers/document_provider.dart';
 import 'providers/family_provider.dart';
 import 'widgets/empty_family_view.dart';
 import 'widgets/member_tile.dart';
 
 /// My Family: fetches the member list from the API when it opens.
 /// Empty → "Add myself" (family member disabled until Self exists).
-/// Full  → list with search, + button and bottom bar.
+/// Full  → list with search, + button, bottom bar and an "Ask" button
+/// that opens the on-phone assistant chat.
 class FamilyScreen extends StatefulWidget {
   const FamilyScreen({super.key});
 
@@ -193,7 +195,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
   Widget _buildList(FamilyProvider family) {
     final members = family.filteredMembers;
     final count = family.members.length;
-    final docs = family.totalDocuments;
+    final saved = context.watch<DocumentProvider>();
+    final docs = family.members.fold(0, (sum, m) => sum + saved.totalFor(m.id));
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -290,7 +293,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                           AppSizes.screenPadding,
                           AppSizes.lg,
                           AppSizes.screenPadding,
-                          AppSizes.xl,
+                          // Room for the Ask button over the last member.
+                          96,
                         ),
                         itemCount: members.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -299,6 +303,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                           final index = family.members.indexOf(m);
                           return MemberTile(
                             member: m,
+                            documentCount: saved.totalFor(m.id),
                             color:
                                 AppColors.memberPalette[index %
                                     AppColors.memberPalette.length],

@@ -1,7 +1,14 @@
+import 'package:family_doc/core/widgets/app_back_button.dart';
+import 'package:family_doc/features/documents/data/file_actions.dart';
+import 'package:family_doc/features/documents/data/models/document_type.dart';
+import 'package:family_doc/features/documents/data/models/saved_document.dart';
+import 'package:family_doc/features/documents/data/reading/document_reader.dart';
+import 'package:cross_file/cross_file.dart';
 import 'dart:convert';
 
 import 'package:family_doc/app.dart';
 import 'package:family_doc/core/di/service_locator.dart';
+import 'package:family_doc/core/storage/api_cache.dart';
 import 'package:family_doc/core/routes/app_routes.dart';
 import 'package:family_doc/core/storage/token_storage.dart';
 import 'package:family_doc/core/widgets/dashed_border_box.dart';
@@ -13,7 +20,16 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'helpers/fake_documents.dart';
+
 /// Fake server for /users/me, /family-members and /auth/logout.
+late MemoryDocumentStore savedDocs;
+late FakeFileActions fileActions;
+late FakeDocumentReader reader;
+late MemoryApiCache apiCache;
+late MemoryDocumentTypeStore savedTypes;
+late FakeReminderService reminders;
+
 class FakeServer {
   final members = <Map<String, dynamic>>[
     {
@@ -147,6 +163,8 @@ class FakeServer {
 Future<FakeServer> openProfile(
   WidgetTester tester, {
   FakeServer? server,
+  List<SavedDocument> savedBefore = const [],
+  List<DocumentType> typesBefore = const [],
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   FlutterSecureStorage.setMockInitialValues({});
@@ -162,7 +180,21 @@ Future<FakeServer> openProfile(
         },
       );
   server ??= FakeServer();
-  await setupLocator(httpClient: server.client);
+  savedDocs = MemoryDocumentStore()..documents.addAll(savedBefore);
+  fileActions = FakeFileActions();
+  reader = FakeDocumentReader();
+  apiCache = MemoryApiCache();
+  savedTypes = MemoryDocumentTypeStore()..types.addAll(typesBefore);
+  reminders = FakeReminderService();
+  await setupLocator(
+    apiCache: apiCache,
+    httpClient: server.client,
+    documentStore: savedDocs,
+    documentTypeStore: savedTypes,
+    fileActions: fileActions,
+    documentReader: reader,
+    reminderService: reminders,
+  );
   await sl<TokenStorage>().saveTokens(accessToken: 'tok', refreshToken: 'ref');
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -225,6 +257,8 @@ void main() {
   ) async {
     await openProfile(tester);
     expect(find.byType(BottomNavigationBar), findsOneWidget);
+    // The Ask button is on every tab
+    expect(find.byTooltip('Ask about your documents'), findsOneWidget);
 
     await tester.tap(
       find.descendant(
@@ -245,6 +279,7 @@ void main() {
     expect(find.text('Total documents'), findsOneWidget);
     expect(find.text('Education'), findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
+    expect(find.byTooltip('Ask about your documents'), findsOneWidget);
 
     await tester.tap(
       find.descendant(
@@ -406,10 +441,7 @@ void main() {
     expect(find.text('in 4 categories'), findsOneWidget);
   });
 
-  testWidgets('category tap opens its documents with the type filter', (
-    tester,
-  ) async {
-    final server = await openProfile(tester);
+  Future<void> openEducation(WidgetTester tester) async {
     await tester.tap(
       find.descendant(
         of: find.byType(BottomNavigationBar),
@@ -419,6 +451,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Education'));
     await tester.pumpAndSettle();
+  }
+
+  Finder inSheet(String text) =>
+      find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
+
+  testWidgets('category tap opens its documents with the type filter', (
+    tester,
+  ) async {
+    final server = await openProfile(tester);
+    await openEducation(tester);
 
     expect(
       server.calls.where((c) => c == 'GET /api/v1/document-types').length,
@@ -433,23 +475,391 @@ void main() {
     expect(hs.dx < grad.dx || hs.dy < grad.dy, isTrue);
 
     // Open the dropdown and pick a type
-    await tester.tap(find.text('All types (2)'));
+    await tester.tap(find.text('All types'));
     await tester.pumpAndSettle();
-    expect(find.text('All types'), findsOneWidget);
+    expect(find.text('All types'), findsNWidgets(2));
     await tester.tap(find.text('Graduation Marksheet').first);
     await tester.pumpAndSettle();
     expect(find.text('No Graduation Marksheet yet'), findsOneWidget);
-    expect(find.text('All types (2)'), findsNothing);
 
     // Back to all types
     await tester.tap(find.text('Graduation Marksheet').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('All types'));
+    await tester.tap(find.text('All types').last);
     await tester.pumpAndSettle();
     expect(find.text('No education documents yet'), findsOneWidget);
+  });
+
+  testWidgets('add your own document type: popup, list, upload, kept, remove', (
+    tester,
+  ) async {
+    await openProfile(tester);
+    await openEducation(tester);
+
+    // Dropdown → "+ Add new type" → popup
+    await tester.tap(find.text('All types'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add new type'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add document type'), findsOneWidget);
+    expect(
+      find.text('It will show in Education for every member.'),
+      findsOneWidget,
+    );
+    final field = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byType(EditableText),
+    );
+
+    // Empty and duplicate names are refused
+    await tester.tap(find.text('Add type'));
+    await tester.pump();
+    expect(find.text('Enter a type name'), findsOneWidget);
+    await tester.enterText(field, '  graduation   marksheet ');
+    await tester.tap(find.text('Add type'));
+    await tester.pump();
+    expect(
+      find.text('"graduation marksheet" is already in Education'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(field, '10th Admit Card');
+    await tester.tap(find.text('Add type'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(savedTypes.types.single.name, '10th Admit Card');
+    expect(savedTypes.types.single.categoryId, 1);
+    // Picked right away, and listed after the server's types
+    expect(find.text('No 10th Admit Card yet'), findsOneWidget);
+    await tester.tap(find.text('10th Admit Card').first);
+    await tester.pumpAndSettle();
+    final diploma = tester.getTopLeft(find.text('Graduation Marksheet').last);
+    final mine = tester.getTopLeft(find.text('10th Admit Card').last);
+    expect(mine.dy > diploma.dy, isTrue);
+    await tester.tap(find.text('All types').last);
+    await tester.pumpAndSettle();
+
+    // Upload with it; a second own type can be added from the upload form
+    await tester.tap(find.text('Upload document'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('Choose a type'));
+    await tester.pumpAndSettle();
+    expect(inSheet('10th Admit Card'), findsOneWidget);
+    await tester.tap(inSheet('10th Admit Card'));
+    await tester.pumpAndSettle();
+    fileActions.nextFile = XFile.fromData(
+      Uint8List(100),
+      name: 'admit.pdf',
+      path: '/picked/admit.pdf',
+      length: 100,
+    );
+    await tester.tap(inSheet('Files / PDF'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('Save to Education'));
+    await tester.pumpAndSettle();
+    final saved = savedDocs.documents.single;
+    expect(saved.typeName, '10th Admit Card');
+    expect(saved.typeId, savedTypes.types.single.id);
+
+    // Remove: asks first; the saved document keeps its type name
+    await tester.tap(find.text('All types (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove 10th Admit Card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove "10th Admit Card"?'), findsOneWidget);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(savedTypes.types, isEmpty);
+    expect(savedDocs.documents.single.typeName, '10th Admit Card');
+  });
+
+  testWidgets('own types saved before show after the app starts again', (
+    tester,
+  ) async {
+    await openProfile(
+      tester,
+      typesBefore: const [
+        DocumentType(
+          id: -5,
+          name: 'Sports Certificate',
+          categoryId: 1,
+          isCustom: true,
+        ),
+        // Another category's type stays there
+        DocumentType(id: -6, name: 'Bike Loan', categoryId: 3, isCustom: true),
+      ],
+    );
+    await openEducation(tester);
+    await tester.tap(find.text('All types'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sports Certificate'), findsWidgets);
+    expect(find.text('Bike Loan'), findsNothing);
+  });
+
+  testWidgets('upload a file: listed for that member, opens, shares, deletes', (
+    tester,
+  ) async {
+    await openProfile(tester);
+    await openEducation(tester);
 
     await tester.tap(find.text('Upload document'));
+    await tester.pumpAndSettle();
+    expect(find.text('Upload to Education'), findsOneWidget);
+    expect(find.text('For Rahul Sharma'), findsOneWidget);
+
+    // Nothing filled in → all three errors
+    await tester.tap(find.text('Save to Education'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a document type'), findsOneWidget);
+    expect(find.text('Enter a document name'), findsOneWidget);
+    expect(
+      find.text('Add a file from Camera, Gallery or Files'),
+      findsOneWidget,
+    );
+
+    // Type fills the name
+    await tester.tap(inSheet('Choose a type'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('Graduation Marksheet'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<EditableText>(
+            find
+                .descendant(
+                  of: find.byType(BottomSheet),
+                  matching: find.byType(EditableText),
+                )
+                .first,
+          )
+          .controller
+          .text,
+      'Graduation Marksheet',
+    );
+
+    fileActions.nextFile = XFile.fromData(
+      Uint8List(1536),
+      name: 'bsc_marksheet.pdf',
+      path: '/picked/bsc_marksheet.pdf',
+      length: 1536,
+    );
+    await tester.tap(inSheet('Files / PDF'));
+    await tester.pumpAndSettle();
+    expect(fileActions.picked, [FileSource.files]);
+    // Saved with the typed name, not the picked file's name
+    expect(inSheet('Graduation Marksheet.pdf'), findsOneWidget);
+    expect(inSheet('2 KB · renamed from bsc_marksheet.pdf'), findsOneWidget);
+    await tester.enterText(
+      find
+          .descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(EditableText),
+          )
+          .first,
+      'BSc: Final/Marks',
+    );
     await tester.pump();
-    expect(find.text('Uploading documents is coming next.'), findsOneWidget);
+    expect(inSheet('BSc_ Final_Marks.pdf'), findsOneWidget);
+
+    await tester.tap(inSheet('Save to Education'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(savedDocs.documents.single.memberId, 3);
+    expect(savedDocs.documents.single.typeId, 11);
+
+    // In the list
+    expect(find.text('Rahul Sharma · 1 document'), findsOneWidget);
+    expect(find.text('All types (1)'), findsOneWidget);
+    expect(find.text('2 KB · Today'), findsOneWidget);
+    expect(find.text('PDF'), findsOneWidget);
+
+    await tester.tap(find.text('2 KB · Today'));
+    await tester.pumpAndSettle();
+    expect(fileActions.opened, ['/docs/1/BSc_ Final_Marks.pdf']);
+    await tester.tap(find.byTooltip('Share BSc: Final/Marks'));
+    await tester.pumpAndSettle();
+    expect(fileActions.shared, ['/docs/1/BSc_ Final_Marks.pdf']);
+
+    // ⋮ → Rename: new name in the list and on the file
+    await tester.tap(find.byTooltip('More for BSc: Final/Marks'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(EditableText),
+      ),
+      'B.Sc Final Marksheet',
+    );
+    await tester.pump();
+    expect(inSheet('File name: B.Sc Final Marksheet.pdf'), findsOneWidget);
+    await tester.tap(find.text('Save name'));
+    await tester.pumpAndSettle();
+    expect(find.text('B.Sc Final Marksheet'), findsOneWidget);
+    expect(savedDocs.documents.single.storedName, '1/B.Sc Final Marksheet.pdf');
+
+    // Dashboard counts it for Rahul only
+    await tester.tap(find.byType(AppBackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('1 document'), findsOneWidget);
+    await tester.tap(find.text('Rahul Sharma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sunil Sharma'));
+    await tester.pumpAndSettle();
+    expect(find.text('No documents'), findsNWidgets(4));
+    await tester.tap(find.text('Sunil Sharma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rahul Sharma'));
+    await tester.pumpAndSettle();
+
+    // Long press selects; tap toggles; bottom button shares the selection
+    await tester.tap(find.text('Education'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('2 KB · Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.text('Upload document'), findsNothing);
+    expect(find.byTooltip('Share B.Sc Final Marksheet'), findsNothing);
+    await tester.tap(find.text('2 KB · Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Upload document'), findsOneWidget);
+    await tester.longPress(find.text('2 KB · Today'));
+    await tester.pumpAndSettle();
+    fileActions.shared.clear();
+    await tester.tap(find.text('Share 1 document'));
+    await tester.pumpAndSettle();
+    expect(fileActions.shared, ['/docs/1/B.Sc Final Marksheet.pdf']);
+    expect(fileActions.opened, hasLength(1));
+    expect(find.text('Upload document'), findsOneWidget);
+
+    // ⋮ → Delete → confirm
+    await tester.tap(find.byTooltip('More for B.Sc Final Marksheet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(savedDocs.documents, isEmpty);
+    expect(find.text('No education documents yet'), findsOneWidget);
   });
+
+  testWidgets(
+    'photo upload reads the expiry date, reminds, and chat finds it',
+    (tester) async {
+      // Left on the phone by a member who is no longer in My Family:
+      // never in chat or reminders.
+      await openProfile(
+        tester,
+        savedBefore: [
+          SavedDocument(
+            id: 'old',
+            memberId: 99,
+            categoryId: 1,
+            customCategory: false,
+            name: 'Graduation Marksheet',
+            fileName: 'old.png',
+            storedName: 'old/Graduation Marksheet.png',
+            size: 10,
+            createdAt: DateTime(2025),
+            expiryDate: DateTime(2031, 1, 1),
+          ),
+        ],
+      );
+      await openEducation(tester);
+
+      await tester.tap(find.text('Upload document'));
+      await tester.pumpAndSettle();
+      await tester.tap(inSheet('Choose a type'));
+      await tester.pumpAndSettle();
+      await tester.tap(inSheet('Graduation Marksheet'));
+      await tester.pumpAndSettle();
+      expect(
+        inSheet('Add it to get a reminder before it expires.'),
+        findsOneWidget,
+      );
+
+      reader.next = DocumentScan(
+        text: 'University of Calcutta\nValid till 13/03/2031',
+        expiryDate: DateTime(2031, 3, 13),
+      );
+      fileActions.nextFile = XFile.fromData(
+        Uint8List(2048),
+        name: 'marks.jpg',
+        path: '/picked/marks.jpg',
+        length: 2048,
+      );
+      await tester.tap(inSheet('Gallery'));
+      await tester.pumpAndSettle();
+      expect(reader.read_, ['marks.jpg']);
+      expect(inSheet('13 Mar 2031'), findsOneWidget);
+      expect(
+        inSheet('Found in the document. Please check it.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(inSheet('Save to Education'));
+      await tester.pumpAndSettle();
+      final saved = savedDocs.documents.last;
+      expect(saved.expiryDate, DateTime(2031, 3, 13));
+      expect(saved.text, contains('University of Calcutta'));
+      expect(find.text('Expires 13 Mar 2031'), findsOneWidget);
+
+      // Reminders: 30, 7, 1 day before and on the day, for "your" document
+      expect(reminders.scheduled.map((r) => r.title), [
+        'Graduation Marksheet expires in 30 days',
+        'Graduation Marksheet expires in 7 days',
+        'Graduation Marksheet expires tomorrow',
+        'Graduation Marksheet expires today',
+      ]);
+      expect(
+        reminders.scheduled.first.body,
+        'Your Graduation Marksheet is valid until 13 Mar 2031. '
+        'Renew it in time.',
+      );
+
+      // Chat from the Family tab
+      await tester.tap(find.byType(AppBackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('Family'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ask'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ask Family Docs'), findsOneWidget);
+      expect(find.textContaining('I can find your family'), findsOneWidget);
+
+      // The keyboard's send key sends (not a new line)
+      await tester.enterText(
+        find.byType(TextField),
+        'amar marksheet kobe expire hobe?',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'Tomar Graduation Marksheet 13 Mar 2031 e expire hobe',
+        ),
+        findsOneWidget,
+      );
+      // One card: the old member's marksheet is not offered
+      expect(find.text('Graduation Marksheet'), findsOneWidget);
+      expect(find.text('Rahul Sharma (you)'), findsOneWidget); // not "old"
+      await tester.tap(find.text('Rahul Sharma (you)'));
+      await tester.pumpAndSettle();
+      expect(fileActions.opened, ['/docs/1/Graduation Marksheet.jpg']);
+
+      await tester.enterText(find.byType(TextField), "Show Baba's documents");
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("No documents saved in Sunil Sharma's documents yet."),
+        findsOneWidget,
+      );
+    },
+  );
 }

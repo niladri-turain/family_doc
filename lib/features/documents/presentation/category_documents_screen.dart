@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
@@ -6,16 +7,29 @@ import '../../../core/di/service_locator.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_back_button.dart';
+import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_primary_button.dart';
 import '../../../core/widgets/category_icon_box.dart';
 import '../../../core/widgets/skeleton_line.dart';
+import '../../../core/routes/app_routes.dart';
+import '../../assistant/data/local_assistant.dart';
+import '../../assistant/presentation/assistant_screen.dart';
 import '../../categories/data/models/document_category.dart';
 import '../../categories/presentation/category_style.dart';
 import '../../family/data/models/family_member.dart';
 import '../data/document_service.dart';
+import '../data/file_actions.dart';
 import '../data/models/document_type.dart';
+import '../data/models/saved_document.dart';
+import 'providers/document_provider.dart';
+import 'widgets/add_document_type_dialog.dart';
 import 'widgets/document_type_dropdown.dart';
+import 'widgets/document_actions_sheet.dart';
+import 'widgets/document_tile.dart';
 import 'widgets/documents_empty_state.dart';
+import 'widgets/expiry_widgets.dart';
+import 'widgets/rename_document_sheet.dart';
+import 'widgets/upload_document_sheet.dart';
 
 /// Route argument for [CategoryDocumentsScreen].
 class CategoryDocumentsArgs {
@@ -25,9 +39,11 @@ class CategoryDocumentsArgs {
   final FamilyMember? member;
 }
 
-/// One category's documents for a member, with a document type filter
-/// (types from GET /api/v1/document-types?categoryId={id}).
-/// Documents themselves aren't loaded yet, so the list is empty for now.
+/// One category's documents for a member (saved on this phone), with a
+/// document type filter (types from GET /api/v1/document-types?categoryId=).
+/// Tap a document to open it, share it from its button, ⋮ to rename or delete.
+/// Long press starts selecting; then taps add or remove documents and the
+/// bottom button shares all the selected ones together.
 class CategoryDocumentsScreen extends StatefulWidget {
   const CategoryDocumentsScreen({super.key});
 
@@ -42,6 +58,10 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
   DocumentType? _selected;
   bool _loading = false;
   ApiException? _error;
+
+  /// Ids of the documents picked for sharing; empty when not selecting.
+  final Set<String> _picked = {};
+  bool get _selecting => _picked.isNotEmpty;
 
   @override
   void didChangeDependencies() {
@@ -73,12 +93,107 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
     }
   }
 
-  void _upload() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Uploading documents is coming next.')),
-      );
+  Future<void> _upload() async {
+    final args = _args!;
+    final member = args.member;
+    if (member == null) {
+      _snack('Add yourself or a family member first.');
+      return;
+    }
+    await showUploadDocumentSheet(
+      context,
+      category: args.category,
+      member: member,
+      types: _types,
+      initialType: _selected,
+    );
+  }
+
+  void _snack(String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _open(SavedDocument document) async {
+    final path = await context.read<DocumentProvider>().pathOf(document);
+    final error = await sl<FileActions>().open(path);
+    if (error != null && mounted) _snack(error);
+  }
+
+  Future<void> _share(SavedDocument document, Rect? origin) async {
+    final path = await context.read<DocumentProvider>().pathOf(document);
+    try {
+      await sl<FileActions>().share(path, name: document.name, origin: origin);
+    } catch (_) {
+      if (mounted) _snack('Could not share this file.');
+    }
+  }
+
+  void _toggle(SavedDocument document) => setState(() {
+    if (!_picked.remove(document.id)) _picked.add(document.id);
+  });
+
+  void _clearSelection() => setState(_picked.clear);
+
+  Future<void> _shareSelected(List<SavedDocument> documents) async {
+    if (documents.isEmpty) return;
+    final provider = context.read<DocumentProvider>();
+    try {
+      final paths = [for (final d in documents) await provider.pathOf(d)];
+      await sl<FileActions>().shareAll(paths);
+      if (mounted) _clearSelection();
+    } catch (_) {
+      if (mounted) _snack('Could not share these files.');
+    }
+  }
+
+  Future<void> _more(SavedDocument document) async {
+    final action = await showDocumentActionsSheet(context, document);
+    if (!mounted || action == null) return;
+    switch (action) {
+      case DocumentAction.open:
+        await _open(document);
+      case DocumentAction.explain:
+        await Navigator.pushNamed(
+          context,
+          AppRoutes.assistant,
+          arguments: AssistantArgs(
+            question: explainQuestion(document, _args?.member),
+            explainDocumentId: document.id,
+          ),
+        );
+      case DocumentAction.rename:
+        await showRenameDocumentSheet(context, document);
+      case DocumentAction.expiry:
+        final date = await pickExpiryDate(
+          context,
+          initial: document.expiryDate,
+        );
+        if (date != null && mounted) {
+          await context.read<DocumentProvider>().setExpiry(document, date);
+        }
+      case DocumentAction.removeExpiry:
+        await context.read<DocumentProvider>().setExpiry(document, null);
+      case DocumentAction.share:
+        await _share(document, null);
+      case DocumentAction.delete:
+        await _delete(document);
+    }
+  }
+
+  Future<void> _delete(SavedDocument document) async {
+    final ok = await showAppConfirmDialog(
+      context,
+      title: 'Delete ${document.name}?',
+      message:
+          "The file will be removed from this phone. This can't be undone.",
+      confirmLabel: 'Delete',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await context.read<DocumentProvider>().remove(document);
+    } catch (_) {
+      if (mounted) _snack('Could not delete this file.');
+    }
   }
 
   @override
@@ -89,99 +204,209 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
     }
     final category = args.category;
     final style = CategoryStyle.of(category.name);
-    final count = category.documentCount;
+    final saved = context.watch<DocumentProvider>();
+    final all = saved.documentsFor(args.member?.id, category);
+    // Server types, then the ones the user added (kept on the phone).
+    final types = [..._types, ...saved.customTypesFor(category)];
+    final selected = _selected;
+    final documents = selected == null
+        ? all
+        : all.where((d) => d.typeId == selected.id).toList();
+    // Drop picks that were deleted or filtered out.
+    _picked.retainWhere((id) => documents.any((d) => d.id == id));
+    final picked = documents.where((d) => _picked.contains(d.id)).toList();
+    final count = all.length;
     final subtitle = [
       if (args.member != null) args.member!.fullName,
       '$count ${count == 1 ? 'document' : 'documents'}',
     ].join(' · ');
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              color: AppColors.white,
-              padding: const EdgeInsets.fromLTRB(
-                AppSizes.screenPadding,
-                AppSizes.lg,
-                AppSizes.screenPadding,
-                AppSizes.lg,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const AppBackButton(),
-                      const SizedBox(width: AppSizes.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              category.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.title.copyWith(fontSize: 20),
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _clearSelection();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: AppColors.white,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.screenPadding,
+                  AppSizes.lg,
+                  AppSizes.screenPadding,
+                  AppSizes.lg,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_selecting)
+                      _selectionBar(picked.length, documents)
+                    else
+                      Row(
+                        children: [
+                          const AppBackButton(),
+                          const SizedBox(width: AppSizes.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  category.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.title.copyWith(
+                                    fontSize: 20,
+                                  ),
+                                ),
+                                Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption,
+                                ),
+                              ],
                             ),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption,
-                            ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: AppSizes.md),
+                          CategoryIconBox(icon: style.icon, color: style.color),
+                        ],
                       ),
-                      const SizedBox(width: AppSizes.md),
-                      CategoryIconBox(icon: style.icon, color: style.color),
-                    ],
-                  ),
-                  ..._typeFilter(style),
-                ],
-              ),
-            ),
-            const Divider(height: 1, color: AppColors.border),
-            Expanded(
-              child: RefreshIndicator(
-                color: AppColors.primary,
-                onRefresh: _loadTypes,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSizes.screenPadding,
-                    40,
-                    AppSizes.screenPadding,
-                    AppSizes.xl,
-                  ),
-                  children: [_empty(category)],
+                    ..._typeFilter(category, style, types, count),
+                  ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSizes.screenPadding,
-                AppSizes.sm,
-                AppSizes.screenPadding,
-                AppSizes.lg,
+              const Divider(height: 1, color: AppColors.border),
+              Expanded(
+                child: RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: _loadTypes,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      AppSizes.screenPadding,
+                      documents.isEmpty ? 40 : AppSizes.lg,
+                      AppSizes.screenPadding,
+                      AppSizes.xl,
+                    ),
+                    children: documents.isEmpty
+                        ? [_empty(category)]
+                        : [
+                            for (final d in documents) ...[
+                              DocumentTile(
+                                document: d,
+                                selecting: _selecting,
+                                selected: _picked.contains(d.id),
+                                onOpen: () =>
+                                    _selecting ? _toggle(d) : _open(d),
+                                onLongPress: () => _toggle(d),
+                                onShare: (origin) => _share(d, origin),
+                                onMore: () => _more(d),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                          ],
+                  ),
+                ),
               ),
-              child: AppPrimaryButton(
-                label: 'Upload document',
-                leadingIcon: Icons.file_upload_outlined,
-                onPressed: _upload,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.screenPadding,
+                  AppSizes.sm,
+                  AppSizes.screenPadding,
+                  AppSizes.lg,
+                ),
+                child: _selecting
+                    ? AppPrimaryButton(
+                        label:
+                            'Share ${picked.length} '
+                            '${picked.length == 1 ? 'document' : 'documents'}',
+                        leadingIcon: Icons.share_outlined,
+                        onPressed: () => _shareSelected(picked),
+                      )
+                    : AppPrimaryButton(
+                        label: 'Upload document',
+                        leadingIcon: Icons.file_upload_outlined,
+                        onPressed: _upload,
+                      ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// Label + dropdown; skeleton while loading, error with Retry on failure,
-  /// nothing for categories without types.
-  List<Widget> _typeFilter(CategoryStyle style) {
+  /// Replaces the title row while selecting: ✕, "2 selected", Select all.
+  Widget _selectionBar(int count, List<SavedDocument> documents) {
+    final allPicked = count == documents.length;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Cancel selection',
+          onPressed: _clearSelection,
+          icon: const Icon(Icons.close_rounded, color: AppColors.textPrimary),
+        ),
+        const SizedBox(width: AppSizes.sm),
+        Expanded(
+          child: Text(
+            '$count selected',
+            style: AppTextStyles.title.copyWith(fontSize: 20),
+          ),
+        ),
+        TextButton(
+          onPressed: () => setState(() {
+            if (allPicked) {
+              _picked.clear();
+            } else {
+              _picked.addAll(documents.map((d) => d.id));
+            }
+          }),
+          child: Text(allPicked ? 'Clear' : 'Select all'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _addType(
+    DocumentCategory category,
+    List<DocumentType> types,
+  ) async {
+    final type = await addDocumentType(context, category, existing: types);
+    if (type == null || !mounted) return;
+    setState(() {
+      _selected = type;
+      _picked.clear();
+    });
+  }
+
+  Future<void> _removeType(DocumentType type) async {
+    final ok = await showAppConfirmDialog(
+      context,
+      title: 'Remove "${type.name}"?',
+      message:
+          'It goes from the list. Documents saved with this type stay as '
+          'they are.',
+      confirmLabel: 'Remove',
+    );
+    if (!ok || !mounted) return;
+    await context.read<DocumentProvider>().removeCustomType(type);
+    if (mounted && _selected?.id == type.id) {
+      setState(() => _selected = null);
+    }
+  }
+
+  /// Label + dropdown; skeleton while the server types load, error with
+  /// Retry on failure. "+ Add new type" lets the user add their own.
+  List<Widget> _typeFilter(
+    DocumentCategory category,
+    CategoryStyle style,
+    List<DocumentType> types,
+    int documentCount,
+  ) {
     final Widget box;
     if (_loading && _types.isEmpty) {
       box = Container(
@@ -215,14 +440,18 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
           ],
         ),
       );
-    } else if (_types.isEmpty) {
-      return const [];
     } else {
       box = DocumentTypeDropdown(
-        types: _types,
+        types: types,
         selected: _selected,
         style: style,
-        onChanged: (t) => setState(() => _selected = t),
+        allCount: documentCount,
+        onChanged: (t) => setState(() {
+          _selected = t;
+          _picked.clear();
+        }),
+        onAdd: () => _addType(category, types),
+        onRemove: _removeType,
       );
     }
     return [
@@ -248,7 +477,10 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
       message: _types.isEmpty
           ? 'Upload documents to keep them safe and easy to find.'
           : 'Choose the type first so they stay organised.',
-      types: _types,
+      types: [
+        ..._types,
+        ...context.read<DocumentProvider>().customTypesFor(category),
+      ],
       onTypeTap: (t) => setState(() => _selected = t),
     );
   }

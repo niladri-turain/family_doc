@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:family_doc/app.dart';
 import 'package:family_doc/core/di/service_locator.dart';
+import 'package:family_doc/core/storage/api_cache.dart';
 import 'package:family_doc/core/storage/token_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -9,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import 'helpers/fake_documents.dart';
 
 /// Fake backend matching the Postman responses.
 MockClient fakeBackend({bool verifyFails = false}) => MockClient((req) async {
@@ -68,7 +71,15 @@ void main() {
   });
 
   testWidgets('invalid number shows error', (tester) async {
-    await setupLocator(httpClient: fakeBackend());
+    await setupLocator(
+      apiCache: MemoryApiCache(),
+      httpClient: fakeBackend(),
+      documentStore: MemoryDocumentStore(),
+      documentTypeStore: MemoryDocumentTypeStore(),
+      fileActions: FakeFileActions(),
+      documentReader: FakeDocumentReader(),
+      reminderService: FakeReminderService(),
+    );
     await openLogin(tester);
     await tester.enterText(find.byType(TextField), '12345');
     await tester.tap(find.text('Continue'));
@@ -77,7 +88,15 @@ void main() {
   });
 
   testWidgets('both APIs succeed → token saved → My Family', (tester) async {
-    await setupLocator(httpClient: fakeBackend());
+    await setupLocator(
+      apiCache: MemoryApiCache(),
+      httpClient: fakeBackend(),
+      documentStore: MemoryDocumentStore(),
+      documentTypeStore: MemoryDocumentTypeStore(),
+      fileActions: FakeFileActions(),
+      documentReader: FakeDocumentReader(),
+      reminderService: FakeReminderService(),
+    );
     await openLogin(tester);
     await tester.enterText(find.byType(TextField), '9876543210');
     await tester.tap(find.text('Continue'));
@@ -91,7 +110,15 @@ void main() {
   testWidgets('verify fails → back to login with server message', (
     tester,
   ) async {
-    await setupLocator(httpClient: fakeBackend(verifyFails: true));
+    await setupLocator(
+      apiCache: MemoryApiCache(),
+      httpClient: fakeBackend(verifyFails: true),
+      documentStore: MemoryDocumentStore(),
+      documentTypeStore: MemoryDocumentTypeStore(),
+      fileActions: FakeFileActions(),
+      documentReader: FakeDocumentReader(),
+      reminderService: FakeReminderService(),
+    );
     await openLogin(tester);
     await tester.enterText(find.byType(TextField), '9876543210');
     await tester.tap(find.text('Continue'));
