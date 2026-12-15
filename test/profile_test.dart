@@ -21,6 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'helpers/fake_documents.dart';
+import 'helpers/fake_profile_photo.dart';
 
 /// Fake server for /users/me, /family-members and /auth/logout.
 late MemoryDocumentStore savedDocs;
@@ -194,6 +195,7 @@ Future<FakeServer> openProfile(
     fileActions: fileActions,
     documentReader: reader,
     reminderService: reminders,
+    profilePhotoStore: MemoryProfilePhotoStore(),
   );
   await sl<TokenStorage>().saveTokens(accessToken: 'tok', refreshToken: 'ref');
   tester.view.physicalSize = const Size(390, 844);
@@ -205,10 +207,32 @@ Future<FakeServer> openProfile(
 }
 
 void main() {
+  testWidgets('delete account asks first, cancel keeps the account', (
+    tester,
+  ) async {
+    await openProfile(tester);
+    await tester.dragUntilVisible(
+      find.text('Delete account'),
+      find.byType(ListView).first,
+      const Offset(0, -300),
+    );
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete your account?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete your account?'), findsNothing);
+  });
+
   testWidgets('shows phone, Self name and version', (tester) async {
     await openProfile(tester);
     expect(find.text('+91 98765 43210'), findsOneWidget);
     expect(find.text('Rahul Sharma'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('Version 1.0.0 (1)'),
+      find.byType(ListView).first,
+      const Offset(0, -300),
+    );
     expect(find.text('Version 1.0.0 (1)'), findsOneWidget);
     expect(find.text('2 members in your family'), findsOneWidget);
   });
@@ -288,6 +312,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(
+      find.text('Version 1.0.0 (1)'),
+      find.byType(ListView).first,
+      const Offset(0, -300),
+    );
     expect(find.text('Version 1.0.0 (1)'), findsOneWidget);
   });
 
@@ -488,6 +517,58 @@ void main() {
     await tester.tap(find.text('All types').last);
     await tester.pumpAndSettle();
     expect(find.text('No education documents yet'), findsOneWidget);
+  });
+
+  testWidgets('search finds documents by name, type or file type', (
+    tester,
+  ) async {
+    await openProfile(
+      tester,
+      savedBefore: [
+        SavedDocument(
+          id: 'pdf',
+          memberId: 3,
+          categoryId: 1,
+          customCategory: false,
+          typeName: 'Graduation Marksheet',
+          name: 'Final Result',
+          fileName: 'result.pdf',
+          storedName: 'pdf/Final Result.pdf',
+          size: 10,
+          createdAt: DateTime(2025),
+        ),
+        SavedDocument(
+          id: 'png',
+          memberId: 3,
+          categoryId: 1,
+          customCategory: false,
+          name: 'Lamp Bill',
+          fileName: 'bill.png',
+          storedName: 'png/Lamp Bill.png',
+          size: 10,
+          createdAt: DateTime(2025),
+        ),
+      ],
+    );
+    await openEducation(tester);
+    expect(find.text('Final Result'), findsOneWidget);
+    expect(find.text('Lamp Bill'), findsOneWidget);
+
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'pdf');
+    await tester.pumpAndSettle();
+    expect(find.text('Final Result'), findsOneWidget);
+    expect(find.text('Lamp Bill'), findsNothing);
+
+    await tester.enterText(search, 'marksheet');
+    await tester.pumpAndSettle();
+    expect(find.text('Final Result'), findsOneWidget);
+    expect(find.text('Lamp Bill'), findsNothing);
+
+    await tester.enterText(search, 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No matches for "zzz"'), findsOneWidget);
+    expect(find.text('Final Result'), findsNothing);
   });
 
   testWidgets('add your own document type: popup, list, upload, kept, remove', (
@@ -830,7 +911,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ask'));
       await tester.pumpAndSettle();
-      expect(find.text('Ask Family Docs'), findsOneWidget);
+      expect(find.text('Ask DMS'), findsOneWidget);
       expect(find.textContaining('I can find your family'), findsOneWidget);
 
       // The keyboard's send key sends (not a new line)

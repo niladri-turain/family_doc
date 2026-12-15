@@ -149,6 +149,7 @@ class _DeleteMembersScreenState extends State<DeleteMembersScreen> {
             initials: m.initials,
             color: color,
             photoUrl: m.photoUrl,
+            isSelf: m.isSelf,
           ),
           const SizedBox(width: 14),
           Expanded(

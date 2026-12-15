@@ -32,6 +32,7 @@ class MemberSwitcher extends StatelessWidget {
                   AppColors.primarySoft,
                 ),
                 photoUrl: member.photoUrl,
+                isSelf: member.isSelf,
                 size: 36,
                 circle: true,
               ),
@@ -106,6 +107,7 @@ Future<FamilyMember?> showMemberPicker(
                   color: AppColors
                       .memberPalette[i % AppColors.memberPalette.length],
                   photoUrl: m.photoUrl,
+                  isSelf: m.isSelf,
                   size: 40,
                   circle: true,
                 ),

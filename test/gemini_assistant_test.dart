@@ -107,7 +107,7 @@ void main() {
     expect(file['mime_type'], 'application/pdf');
     expect(requests.single['model'], 'gemini-3.5-flash');
     expect(requests.single['store'], false);
-    expect(requests.single['system_instruction'], contains('Family Docs'));
+    expect(requests.single['system_instruction'], contains('DMS'));
     expect(utf8.decode(base64Decode(file['data'] as String)), contains('%PDF'));
     expect((parts.last as Map)['text'], 'explain my health policy');
   });

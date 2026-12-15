@@ -63,6 +63,10 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
   final Set<String> _picked = {};
   bool get _selecting => _picked.isNotEmpty;
 
+  /// Search text; matches name, type, file name or file type.
+  final _searchController = TextEditingController();
+  String _query = '';
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -70,6 +74,25 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
     _args =
         ModalRoute.of(context)?.settings.arguments as CategoryDocumentsArgs?;
     _loadTypes();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(SavedDocument d, String q) {
+    bool hit(String? s) => s != null && s.toLowerCase().contains(q);
+    return hit(d.name) ||
+        hit(d.typeName) ||
+        hit(d.displayFileName) ||
+        hit(d.extension);
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
   }
 
   /// Types exist only for built-in categories; a user's own category ids
@@ -209,9 +232,13 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
     // Server types, then the ones the user added (kept on the phone).
     final types = [..._types, ...saved.customTypesFor(category)];
     final selected = _selected;
-    final documents = selected == null
+    final byType = selected == null
         ? all
         : all.where((d) => d.typeId == selected.id).toList();
+    final q = _query.trim().toLowerCase();
+    final documents = q.isEmpty
+        ? byType
+        : byType.where((d) => _matchesQuery(d, q)).toList();
     // Drop picks that were deleted or filtered out.
     _picked.retainWhere((id) => documents.any((d) => d.id == id));
     final picked = documents.where((d) => _picked.contains(d.id)).toList();
@@ -276,6 +303,8 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
                         ],
                       ),
                     ..._typeFilter(category, style, types, count),
+                    const SizedBox(height: AppSizes.md),
+                    _searchField(),
                   ],
                 ),
               ),
@@ -462,7 +491,52 @@ class _CategoryDocumentsScreenState extends State<CategoryDocumentsScreen> {
     ];
   }
 
+  Widget _searchField() {
+    return TextField(
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      onChanged: (v) => setState(() => _query = v),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: 'Search name, type or file',
+        hintStyle: AppTextStyles.body.copyWith(color: AppColors.disabledText),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          color: AppColors.textSecondary,
+        ),
+        suffixIcon: _query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                onPressed: _clearSearch,
+                icon: const Icon(Icons.close_rounded),
+              ),
+        filled: true,
+        fillColor: AppColors.surface,
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.primary),
+        ),
+      ),
+    );
+  }
+
   Widget _empty(DocumentCategory category) {
+    if (_query.trim().isNotEmpty) {
+      return DocumentsEmptyState(
+        title: 'No matches for "${_query.trim()}"',
+        message: 'Try a different name, type or file type such as PDF.',
+      );
+    }
     final selected = _selected;
     if (selected != null) {
       return DocumentsEmptyState(

@@ -10,6 +10,7 @@ import 'features/auth/presentation/providers/auth_provider.dart';
 import 'features/categories/presentation/providers/category_provider.dart';
 import 'features/documents/presentation/providers/document_provider.dart';
 import 'features/family/presentation/providers/family_provider.dart';
+import 'features/profile/presentation/providers/profile_photo_provider.dart';
 
 class FamilyDocApp extends StatelessWidget {
   const FamilyDocApp({super.key, this.initialRoute = AppRoutes.welcome});
@@ -33,6 +34,9 @@ class FamilyDocApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<DocumentProvider>(
           create: (_) => sl<DocumentProvider>()..load(),
+        ),
+        ChangeNotifierProvider<ProfilePhotoProvider>(
+          create: (_) => sl<ProfilePhotoProvider>()..load(),
         ),
       ],
       child: MaterialApp(
