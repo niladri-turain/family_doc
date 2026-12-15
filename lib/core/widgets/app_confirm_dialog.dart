@@ -60,6 +60,7 @@ Future<bool> showAppConfirmDialog(
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context, false),
                       style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         side: const BorderSide(
                           color: AppColors.border,
                           width: 1.5,
@@ -68,7 +69,7 @@ Future<bool> showAppConfirmDialog(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: Text(cancelLabel, style: AppTextStyles.cardTitle),
+                      child: _buttonText(cancelLabel, AppColors.textPrimary),
                     ),
                   ),
                 ),
@@ -79,6 +80,7 @@ Future<bool> showAppConfirmDialog(
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(context, true),
                       style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         backgroundColor: accent,
                         foregroundColor: AppColors.white,
                         elevation: 0,
@@ -86,12 +88,7 @@ Future<bool> showAppConfirmDialog(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: Text(
-                        confirmLabel,
-                        style: AppTextStyles.cardTitle.copyWith(
-                          color: AppColors.white,
-                        ),
-                      ),
+                      child: _buttonText(confirmLabel, AppColors.white),
                     ),
                   ),
                 ),
@@ -104,3 +101,13 @@ Future<bool> showAppConfirmDialog(
   );
   return result ?? false;
 }
+
+/// One line that shrinks to fit the button, so "Delete account" never wraps.
+Widget _buttonText(String label, Color color) => FittedBox(
+  fit: BoxFit.scaleDown,
+  child: Text(
+    label,
+    maxLines: 1,
+    style: AppTextStyles.cardTitle.copyWith(color: color),
+  ),
+);
