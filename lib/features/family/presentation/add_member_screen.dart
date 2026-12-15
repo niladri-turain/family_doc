@@ -16,6 +16,7 @@ import '../../../core/widgets/app_text_field.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../data/models/family_member.dart';
 import '../data/models/relation.dart';
+import '../../profile/presentation/providers/profile_photo_provider.dart';
 import 'providers/family_provider.dart';
 import 'widgets/member_avatar.dart';
 import 'widgets/photo_source_sheet.dart';
@@ -108,6 +109,13 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     final mobile = _lastTen(auth.user?.mobile);
     if (mounted && mobile.isNotEmpty) setState(() => _mobile.text = mobile);
   }
+
+  /// Your own photo saved on this phone, shown while editing yourself until
+  /// you pick a new one or remove it here.
+  File? _localSelfPhoto(BuildContext context) =>
+      _isSelf && _photo == null && !_removePhoto
+      ? context.watch<ProfilePhotoProvider?>()?.photo
+      : null;
 
   /// Saved photo still shown (editing, no new photo picked, not removed).
   String? get _savedPhotoUrl =>
@@ -465,8 +473,10 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                       AppColors.primary,
                       AppColors.primarySoft,
                     ),
-                    photoFile: _photo,
-                    photoUrl: _savedPhotoUrl,
+                    photoFile: _photo ?? _localSelfPhoto(context),
+                    photoUrl: _localSelfPhoto(context) == null
+                        ? _savedPhotoUrl
+                        : null,
                     size: 92,
                     circle: true,
                   ),

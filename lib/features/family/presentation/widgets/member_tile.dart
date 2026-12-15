@@ -42,6 +42,7 @@ class MemberTile extends StatelessWidget {
                 initials: member.initials,
                 color: color,
                 photoUrl: member.photoUrl,
+                isSelf: member.isSelf,
               ),
               const SizedBox(width: 14),
               Expanded(

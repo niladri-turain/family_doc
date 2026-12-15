@@ -1,4 +1,4 @@
-package com.example.family_doc
+package com.dms.docs
 
 import io.flutter.embedding.android.FlutterActivity
 

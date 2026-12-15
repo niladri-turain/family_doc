@@ -4,16 +4,20 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
+import '../../../core/di/service_locator.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/services/image_service.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../../family/presentation/providers/family_provider.dart';
 import '../../family/presentation/widgets/member_avatar.dart';
+import 'providers/profile_photo_provider.dart';
 import 'widgets/profile_menu_tile.dart';
 
-/// Profile: photo (Self member's photo, else default), phone number from
+/// Profile: photo (your own photo saved on this phone, else the Self
+/// member's photo, else default), phone number from
 /// /users/me, Delete member, Log out and the app version.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -81,6 +85,88 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Navigator.pushNamedAndRemoveUntil(context, AppRoutes.welcome, (_) => false);
   }
 
+  /// Take a photo, choose one, or remove the saved one. Kept on this phone.
+  Future<void> _changePhoto() async {
+    final photos = context.read<ProfilePhotoProvider>();
+    final hasPhoto = photos.photo != null;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take photo'),
+              onTap: () => Navigator.pop(sheet, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(sheet, 'gallery'),
+            ),
+            if (hasPhoto)
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.error,
+                ),
+                title: const Text(
+                  'Remove photo',
+                  style: TextStyle(color: AppColors.error),
+                ),
+                onTap: () => Navigator.pop(sheet, 'remove'),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    try {
+      if (choice == 'remove') {
+        await photos.remove();
+        return;
+      }
+      final file = await sl<ImageService>().pickPhoto(
+        fromCamera: choice == 'camera',
+      );
+      if (file == null || !mounted) return;
+      await photos.change(file);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Couldn't save the photo. Try again.")),
+        );
+      }
+    }
+  }
+
+  /// Asks first. The server has no account-delete API yet, so confirming
+  /// only tells the user for now.
+  Future<void> _confirmDeleteAccount() async {
+    final ok = await showAppConfirmDialog(
+      context,
+      title: 'Delete your account?',
+      message:
+          'Your account and its saved details will be removed. '
+          "This can't be undone.",
+      confirmLabel: 'Delete account',
+      icon: Icons.no_accounts_outlined,
+    );
+    if (!ok || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Account deletion is not connected to the server yet.'),
+      ),
+    );
+  }
+
   /// "+919876543210" → "+91 98765 43210"
   static String _formatPhone(String raw) {
     final digits = raw.replaceAll(RegExp(r'\D'), '');
@@ -98,6 +184,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final auth = context.watch<AuthProvider>();
     final family = context.watch<FamilyProvider>();
     final self = family.self;
+    final ownPhoto = context.watch<ProfilePhotoProvider>().photo;
     final phone = auth.user?.mobile;
 
     return Scaffold(
@@ -126,18 +213,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               child: Column(
                 children: [
-                  self != null
-                      ? MemberAvatar(
-                          initials: self.initials,
-                          color: const CategoryColor(
-                            AppColors.primary,
-                            AppColors.primarySoft,
+                  GestureDetector(
+                    onTap: _changePhoto,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (self != null || ownPhoto != null)
+                          MemberAvatar(
+                            initials: self?.initials ?? '',
+                            color: const CategoryColor(
+                              AppColors.primary,
+                              AppColors.primarySoft,
+                            ),
+                            photoUrl: ownPhoto == null ? self?.photoUrl : null,
+                            photoFile: ownPhoto,
+                            size: 88,
+                            circle: true,
+                          )
+                        else
+                          const _DefaultAvatar(size: 88),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.white,
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.photo_camera_outlined,
+                              size: 14,
+                              color: AppColors.white,
+                            ),
                           ),
-                          photoUrl: self.photoUrl,
-                          size: 88,
-                          circle: true,
-                        )
-                      : const _DefaultAvatar(size: 88),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   Text(
                     self?.fullName ?? 'My profile',
@@ -229,6 +346,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               danger: true,
               loading: _loggingOut,
               onTap: _loggingOut ? null : () => _logout(),
+            ),
+            const SizedBox(height: 10),
+            ProfileMenuTile(
+              icon: Icons.no_accounts_outlined,
+              title: 'Delete account',
+              subtitle: 'Permanently remove your account',
+              danger: true,
+              onTap: _confirmDeleteAccount,
             ),
             const SizedBox(height: 32),
             Text(

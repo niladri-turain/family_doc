@@ -35,9 +35,9 @@ class WelcomeScreen extends StatelessWidget {
                   children: [
                     const Align(
                       alignment: Alignment.centerLeft,
-                      child: AppLogo(),
+                      child: AppLogo(showTagline: true),
                     ),
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 24),
                     const WelcomeIllustration(),
                     const SizedBox(height: AppSizes.xxl),
                     Text(AppStrings.welcomeTitle, style: AppTextStyles.display),

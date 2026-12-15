@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/services/photo_cache.dart';
+import '../../../profile/presentation/providers/profile_photo_provider.dart';
 
 /// Member photo (from the server URL or a just-picked file), or initials.
 /// Server photos are saved on the phone ([PhotoCache]) so they also show
@@ -18,6 +20,7 @@ class MemberAvatar extends StatefulWidget {
     this.photoFile,
     this.size = 50,
     this.circle = false,
+    this.isSelf = false,
   });
 
   final String initials;
@@ -26,6 +29,9 @@ class MemberAvatar extends StatefulWidget {
   final File? photoFile;
   final double size;
   final bool circle;
+
+  /// The signed-in user: shows their own photo saved on this phone first.
+  final bool isSelf;
 
   @override
   State<MemberAvatar> createState() => _MemberAvatarState();
@@ -65,10 +71,14 @@ class _MemberAvatarState extends State<MemberAvatar> {
   @override
   Widget build(BuildContext context) {
     final cache = (size * 3).round();
+    final own = widget.isSelf
+        ? context.watch<ProfilePhotoProvider?>()?.photo
+        : null;
+    final file = own ?? photoFile;
     Widget child = _initials();
-    if (photoFile != null) {
+    if (file != null) {
       child = Image.file(
-        photoFile!,
+        file,
         width: size,
         height: size,
         fit: BoxFit.cover,
