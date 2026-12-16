@@ -42,6 +42,16 @@ class AuthService {
     );
   }
 
+  /// DELETE /api/v1/users/me with body {"mobile": "the account's own number"}
+  /// → {"message": "Account Successfully Deleted"}. Permanent on the server.
+  Future<String> deleteAccount(String mobile) async {
+    final data = await _api.delete(ApiEndpoints.me, body: {'mobile': mobile});
+    final message = data is Map<String, dynamic> ? data['message'] : null;
+    return message is String && message.isNotEmpty
+        ? message
+        : 'Account deleted';
+  }
+
   /// POST /api/v1/auth/logout {"refreshToken": "..."} → 204
   Future<void> logout(String refreshToken) =>
       _api.post(ApiEndpoints.logout, body: {'refreshToken': refreshToken});

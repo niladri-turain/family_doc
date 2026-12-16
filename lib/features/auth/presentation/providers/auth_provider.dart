@@ -128,6 +128,24 @@ class AuthProvider extends ChangeNotifier {
     _setStep(AuthStep.idle);
   }
 
+  /// Deletes the account on the server, then removes tokens and saved
+  /// account data from the phone. Returns the server's message. Throws
+  /// [ApiException] and keeps the local data when the server refuses.
+  Future<String> deleteAccount() async {
+    final mobile = _user?.mobile;
+    if (mobile == null || mobile.isEmpty) {
+      throw const ApiException(
+        "Couldn't read your mobile number. Check your connection and try again.",
+      );
+    }
+    final message = await _service.deleteAccount(mobile);
+    await _tokens.clear();
+    await _cache?.clear();
+    _user = null;
+    _setStep(AuthStep.idle);
+    return message;
+  }
+
   void _setStep(AuthStep step) {
     _step = step;
     notifyListeners();

@@ -10,6 +10,7 @@ import '../../../core/routes/app_routes.dart';
 import '../../../core/services/image_service.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../../family/presentation/providers/family_provider.dart';
 import '../../family/presentation/widgets/member_avatar.dart';
@@ -29,6 +30,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   String? _version;
   bool _loggingOut = false;
+  bool _deletingAccount = false;
 
   @override
   void initState() {
@@ -149,22 +151,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Asks first. The server has no account-delete API yet, so confirming
   /// only tells the user for now.
+  /// Asks first, then deletes the account on the server and clears this
+  /// phone. Shows the server's message as a toast, then opens Welcome.
   Future<void> _confirmDeleteAccount() async {
     final ok = await showAppConfirmDialog(
       context,
       title: 'Delete your account?',
       message:
-          'Your account and its saved details will be removed. '
-          "This can't be undone.",
+          'Your account, family members, documents and photos will be '
+          "removed. This can't be undone.",
       confirmLabel: 'Delete account',
       icon: Icons.no_accounts_outlined,
     );
     if (!ok || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Account deletion is not connected to the server yet.'),
-      ),
-    );
+    setState(() => _deletingAccount = true);
+    try {
+      final message = await context.read<AuthProvider>().deleteAccount();
+      if (!mounted) return;
+      context.read<FamilyProvider>().clear();
+      try {
+        await context.read<ProfilePhotoProvider>().remove();
+      } catch (_) {}
+      if (!mounted) return;
+      showAppToast(context, message);
+      await Future<void>.delayed(const Duration(milliseconds: 1800));
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.welcome,
+        (_) => false,
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _deletingAccount = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 
   /// "+919876543210" → "+91 98765 43210"
@@ -353,7 +377,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               title: 'Delete account',
               subtitle: 'Permanently remove your account',
               danger: true,
-              onTap: _confirmDeleteAccount,
+              loading: _deletingAccount,
+              onTap: _deletingAccount || _loggingOut
+                  ? null
+                  : _confirmDeleteAccount,
             ),
             const SizedBox(height: 32),
             Text(

@@ -53,10 +53,19 @@ class FakeServer {
   final userCategories = <Map<String, dynamic>>[];
   final calls = <String>[];
 
+  final deletedBodies = <String>[];
+
   late final client = MockClient((req) async {
     calls.add('${req.method} ${req.url.path}');
     final path = req.url.path;
     if (path == '/api/v1/users/me') {
+      if (req.method == 'DELETE') {
+        deletedBodies.add(req.body);
+        return http.Response(
+          jsonEncode({'message': 'Account Successfully Deleted'}),
+          200,
+        );
+      }
       return http.Response(
         jsonEncode({
           'user': {'id': 1, 'mobile': '+919876543210'},
@@ -222,6 +231,27 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Delete your account?'), findsNothing);
+  });
+
+  testWidgets('delete account calls the API, shows toast and goes to Welcome', (
+    tester,
+  ) async {
+    final server = await openProfile(tester);
+    await tester.dragUntilVisible(
+      find.text('Delete account'),
+      find.byType(ListView).first,
+      const Offset(0, -300),
+    );
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete account').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(server.deletedBodies, hasLength(1));
+    expect(server.deletedBodies.single, contains('+919876543210'));
+    expect(find.text('Account Successfully Deleted'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+    expect(find.text('Get started'), findsOneWidget);
   });
 
   testWidgets('shows phone, Self name and version', (tester) async {
