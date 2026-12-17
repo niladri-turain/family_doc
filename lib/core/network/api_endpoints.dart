@@ -6,7 +6,7 @@ class ApiEndpoints {
   /// iOS simulator → http://localhost:PORT, Android emulator → http://10.0.2.2:PORT,
   /// real phone → your computer's LAN IP or the deployed URL.
   static const String baseUrl = 'https://dms.smscannon.in';
-  //static const String baseUrl = 'http://192.168.0.207:3000';
+  // static const String baseUrl = 'http://192.168.1.51:3000';
 
   static const Duration timeout = Duration(seconds: 20);
 
