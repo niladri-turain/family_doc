@@ -13,6 +13,7 @@ class ProfileMenuTile extends StatelessWidget {
     this.onTap,
     this.danger = false,
     this.loading = false,
+    this.trailing,
   });
 
   final IconData icon;
@@ -21,6 +22,9 @@ class ProfileMenuTile extends StatelessWidget {
   final VoidCallback? onTap;
   final bool danger;
   final bool loading;
+
+  /// Shown on the right instead of the chevron (e.g. a "Free" label).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +69,9 @@ class ProfileMenuTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (loading)
+              if (trailing != null)
+                trailing!
+              else if (loading)
                 SizedBox(
                   width: 20,
                   height: 20,

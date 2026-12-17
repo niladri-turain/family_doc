@@ -15,6 +15,7 @@ import '../../auth/presentation/providers/auth_provider.dart';
 import '../../family/presentation/providers/family_provider.dart';
 import '../../family/presentation/widgets/member_avatar.dart';
 import 'providers/profile_photo_provider.dart';
+import 'widgets/cloud_storage_sheet.dart';
 import 'widgets/profile_menu_tile.dart';
 
 /// Profile: photo (your own photo saved on this phone, else the Self
@@ -363,6 +364,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   : 'Remove someone from your family',
               onTap: () =>
                   Navigator.pushNamed(context, AppRoutes.deleteMembers),
+            ),
+            const SizedBox(height: 24),
+            Text('Storage', style: AppTextStyles.label),
+            const SizedBox(height: 10),
+            ProfileMenuTile(
+              icon: Icons.cloud_upload_outlined,
+              title: 'Cloud storage',
+              subtitle: 'Sync your documents',
+              onTap: () => showCloudStorageSheet(context),
+              trailing: Text(
+                'Free',
+                style: AppTextStyles.small.copyWith(
+                  color: AppColors.success,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
             const SizedBox(height: 24),
             Text('Account', style: AppTextStyles.label),
