@@ -16,6 +16,7 @@ import '../../features/documents/data/file_actions.dart';
 import '../../features/documents/data/reading/document_reader.dart';
 import '../../features/documents/presentation/providers/document_provider.dart';
 import '../../features/family/data/family_service.dart';
+import '../../features/family/data/self_profile_store.dart';
 import '../../features/family/presentation/providers/family_provider.dart';
 import '../../features/profile/data/profile_photo_store.dart';
 import '../../features/profile/presentation/providers/profile_photo_provider.dart';
@@ -51,6 +52,7 @@ Future<void> setupLocator({
   ReminderService? reminderService,
   AssistantEngine? assistant,
   ProfilePhotoStore? profilePhotoStore,
+  SelfProfileStore? selfProfileStore,
 }) async {
   await sl.reset();
 
@@ -73,7 +75,12 @@ Future<void> setupLocator({
 
   // Family
   sl.registerLazySingleton<FamilyService>(() => FamilyService(sl(), sl()));
-  sl.registerFactory<FamilyProvider>(() => FamilyProvider(service: sl()));
+  sl.registerLazySingleton<SelfProfileStore>(
+    () => selfProfileStore ?? FileSelfProfileStore(),
+  );
+  sl.registerFactory<FamilyProvider>(
+    () => FamilyProvider(service: sl(), selfStore: sl()),
+  );
 
   // Profile photo (kept on this phone only)
   sl.registerLazySingleton<ProfilePhotoStore>(

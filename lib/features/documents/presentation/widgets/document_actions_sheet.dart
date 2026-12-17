@@ -46,69 +46,77 @@ Future<DocumentAction?> showDocumentActionsSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 20, 8, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: FileBadge(extension: document.extension, size: 36),
-              title: Text(
-                document.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.cardTitle,
+      // Scrolls when the screen is short, so the last row never overflows.
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 20, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: FileBadge(extension: document.extension, size: 36),
+                title: Text(
+                  document.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.cardTitle,
+                ),
+                subtitle: Text(
+                  document.displayFileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.small,
+                ),
               ),
-              subtitle: Text(
-                document.displayFileName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.small,
-              ),
-            ),
-            const Divider(color: AppColors.border, height: 16),
-            item(
-              context,
-              DocumentAction.open,
-              Icons.visibility_outlined,
-              'Open',
-            ),
-            item(
-              context,
-              DocumentAction.explain,
-              Icons.auto_awesome_outlined,
-              'Explain in full',
-            ),
-            item(
-              context,
-              DocumentAction.rename,
-              Icons.drive_file_rename_outline_rounded,
-              'Rename',
-            ),
-            item(
-              context,
-              DocumentAction.expiry,
-              Icons.event_outlined,
-              document.expiryDate == null
-                  ? 'Add expiry date'
-                  : 'Change expiry date (${formatDate(document.expiryDate!)})',
-            ),
-            if (document.expiryDate != null)
+              const Divider(color: AppColors.border, height: 16),
               item(
                 context,
-                DocumentAction.removeExpiry,
-                Icons.event_busy_outlined,
-                'Remove expiry date',
+                DocumentAction.open,
+                Icons.visibility_outlined,
+                'Open',
               ),
-            item(context, DocumentAction.share, Icons.share_outlined, 'Share'),
-            item(
-              context,
-              DocumentAction.delete,
-              Icons.delete_outline_rounded,
-              'Delete',
-              danger: true,
-            ),
-          ],
+              item(
+                context,
+                DocumentAction.explain,
+                Icons.auto_awesome_outlined,
+                'Explain in full',
+              ),
+              item(
+                context,
+                DocumentAction.rename,
+                Icons.drive_file_rename_outline_rounded,
+                'Rename',
+              ),
+              item(
+                context,
+                DocumentAction.expiry,
+                Icons.event_outlined,
+                document.expiryDate == null
+                    ? 'Add expiry date'
+                    : 'Change expiry date (${formatDate(document.expiryDate!)})',
+              ),
+              if (document.expiryDate != null)
+                item(
+                  context,
+                  DocumentAction.removeExpiry,
+                  Icons.event_busy_outlined,
+                  'Remove expiry date',
+                ),
+              item(
+                context,
+                DocumentAction.share,
+                Icons.share_outlined,
+                'Share',
+              ),
+              item(
+                context,
+                DocumentAction.delete,
+                Icons.delete_outline_rounded,
+                'Delete',
+                danger: true,
+              ),
+            ],
+          ),
         ),
       ),
     ),

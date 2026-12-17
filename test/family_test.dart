@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:family_doc/features/family/data/self_profile_store.dart';
 import 'package:family_doc/app.dart';
 import 'package:family_doc/core/di/service_locator.dart';
 import 'package:family_doc/core/storage/api_cache.dart';
@@ -112,6 +113,7 @@ Future<FakeFamilyServer> start(
     fileActions: FakeFileActions(),
     documentReader: FakeDocumentReader(),
     reminderService: FakeReminderService(),
+    selfProfileStore: MemorySelfProfileStore(),
   );
   await sl<TokenStorage>().saveTokens(accessToken: 'tok');
   tester.view.physicalSize = const Size(390, 844);
@@ -248,13 +250,8 @@ void main() {
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 
-    final patch = server.requests.last;
-    expect(patch.method, 'PATCH');
-    expect(patch.url.path, '/api/v1/family-members/1');
-    final sent = jsonDecode(patch.body) as Map<String, dynamic>;
-    expect(sent['fullName'], 'Rahul K Sharma');
-    expect(sent['relation'], 'self');
-    expect(sent['mobile'], '7059238072');
+    // Your own details are saved on this phone only: no PATCH is sent.
+    expect(server.requests.where((r) => r.method == 'PATCH'), isEmpty);
     expect(find.text('Rahul K Sharma'), findsOneWidget);
 
     // Family member: change relation, add a mobile
@@ -266,7 +263,9 @@ void main() {
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 
-    final sent2 = jsonDecode(server.requests.last.body) as Map<String, dynamic>;
+    final sent2 =
+        jsonDecode(server.requests.lastWhere((r) => r.method == 'PATCH').body)
+            as Map<String, dynamic>;
     expect(sent2['relation'], 'other');
     expect(sent2['mobile'], '9123456780');
     expect(find.text('Other · 0 documents'), findsOneWidget);

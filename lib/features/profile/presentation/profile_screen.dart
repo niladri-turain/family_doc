@@ -168,7 +168,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final message = await context.read<AuthProvider>().deleteAccount();
       if (!mounted) return;
-      context.read<FamilyProvider>().clear();
+      final family = context.read<FamilyProvider>();
+      family.clear();
+      await family.forgetLocalSelf();
+      if (!mounted) return;
       try {
         await context.read<ProfilePhotoProvider>().remove();
       } catch (_) {}

@@ -6,12 +6,43 @@ import '../../../../core/network/api_exception.dart';
 import '../../data/family_service.dart';
 import '../../data/models/family_member.dart';
 import '../../data/models/relation.dart';
+import '../../data/self_profile_store.dart';
 
 /// Family members state. Screens read it with `context.watch<FamilyProvider>()`.
 class FamilyProvider extends ChangeNotifier {
-  FamilyProvider({required FamilyService service}) : _service = service;
+  FamilyProvider({required FamilyService service, SelfProfileStore? selfStore})
+    : _service = service,
+      _selfStore = selfStore ?? FileSelfProfileStore();
 
   final FamilyService _service;
+  final SelfProfileStore _selfStore;
+
+  /// Last 10 digits, so "+919876543210" and "9876543210" match.
+  static String _tail(String? number) {
+    final digits = (number ?? '').replaceAll(RegExp(r'\D'), '');
+    return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+  }
+
+  /// Applies this phone's saved edits to your own entry (Self).
+  Future<FamilyMember> _withLocalSelf(FamilyMember m) async {
+    if (!m.isSelf) return m;
+    final local = await _selfStore.load();
+    if (local == null || _tail(local.mobile) != _tail(m.mobile)) return m;
+    return FamilyMember(
+      id: m.id,
+      fullName: local.fullName,
+      relation: m.relation,
+      dateOfBirth: local.dateOfBirth,
+      gender: local.gender,
+      mobile: m.mobile,
+      photoUrl: m.photoUrl,
+      documentCount: m.documentCount,
+      createdAt: m.createdAt,
+    );
+  }
+
+  /// Removes this phone's saved self details (used when the account is deleted).
+  Future<void> forgetLocalSelf() => _selfStore.clear();
 
   List<FamilyMember> _members = [];
   List<FamilyMember> get members => _members;
@@ -58,7 +89,8 @@ class FamilyProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      _members = _selfFirst(await _service.getMembers());
+      final fetched = await _service.getMembers();
+      _members = _selfFirst([for (final m in fetched) await _withLocalSelf(m)]);
       _hasLoaded = true;
     } on ApiException catch (e) {
       _error = e;
@@ -112,6 +144,35 @@ class FamilyProvider extends ChangeNotifier {
     File? photo,
     bool removePhoto = false,
   }) async {
+    if (member.isSelf) {
+      // Your own details stay on this phone; no server call. Keyed by the
+      // account's number, so the saved edit shows again next time.
+      final name = fullName.trim();
+      await _selfStore.save(
+        LocalSelfProfile(
+          mobile: member.mobile ?? mobile ?? '',
+          fullName: name,
+          dateOfBirth: dateOfBirth,
+          gender: gender,
+        ),
+      );
+      final updated = FamilyMember(
+        id: member.id,
+        fullName: name,
+        relation: member.relation,
+        dateOfBirth: dateOfBirth,
+        gender: gender,
+        mobile: member.mobile,
+        photoUrl: member.photoUrl,
+        documentCount: member.documentCount,
+        createdAt: member.createdAt,
+      );
+      _members = _selfFirst([
+        for (final m in _members) m.id == member.id ? updated : m,
+      ]);
+      notifyListeners();
+      return updated;
+    }
     _isSaving = true;
     notifyListeners();
     try {

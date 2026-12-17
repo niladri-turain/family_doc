@@ -258,7 +258,23 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     final family = context.read<FamilyProvider>();
     final editing = _editing;
     try {
-      if (editing != null) {
+      if (editing != null && _isSelf) {
+        // Your own details and photo stay on this phone (no server call).
+        final ownPhoto = context.read<ProfilePhotoProvider?>();
+        if (_photo != null) {
+          await ownPhoto?.change(_photo!);
+        } else if (_removePhoto) {
+          await ownPhoto?.remove();
+        }
+        await family.updateMember(
+          editing,
+          relation: _relation!,
+          fullName: _name.text,
+          dateOfBirth: _dateOfBirth!,
+          gender: _gender!,
+          mobile: _mobile.text.trim(),
+        );
+      } else if (editing != null) {
         await family.updateMember(
           editing,
           relation: _relation!,

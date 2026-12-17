@@ -20,6 +20,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:family_doc/features/family/data/self_profile_store.dart';
 import 'helpers/fake_documents.dart';
 import 'helpers/fake_profile_photo.dart';
 
@@ -205,6 +206,7 @@ Future<FakeServer> openProfile(
     documentReader: reader,
     reminderService: reminders,
     profilePhotoStore: MemoryProfilePhotoStore(),
+    selfProfileStore: MemorySelfProfileStore(),
   );
   await sl<TokenStorage>().saveTokens(accessToken: 'tok', refreshToken: 'ref');
   tester.view.physicalSize = const Size(390, 844);
