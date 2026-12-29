@@ -194,7 +194,7 @@ class GeminiAssistant implements AssistantEngine {
                 'input': input,
               }),
             )
-            .timeout(const Duration(seconds: 120));
+            .timeout(const Duration(seconds: 25));
         if (!_busy(response)) break;
       }
       if (!_busy(response!)) break;
