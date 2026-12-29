@@ -219,196 +219,236 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: AppColors.surface,
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSizes.screenPadding,
-            AppSizes.lg,
-            AppSizes.screenPadding,
-            // Room for the Ask button over the last item.
-            96,
-          ),
+        child: Column(
           children: [
-            Text('Profile', style: AppTextStyles.title.copyWith(fontSize: 24)),
-            const SizedBox(height: 20),
-
-            // ── Header card ──
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.screenPadding,
+                  AppSizes.lg,
+                  AppSizes.screenPadding,
+                  // Room for the Ask button over the last item.
+                  96,
+                ),
                 children: [
-                  GestureDetector(
-                    onTap: _changePhoto,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        if (self != null || ownPhoto != null)
-                          MemberAvatar(
-                            initials: self?.initials ?? '',
-                            color: const CategoryColor(
-                              AppColors.primary,
-                              AppColors.primarySoft,
-                            ),
-                            photoUrl: ownPhoto == null ? self?.photoUrl : null,
-                            photoFile: ownPhoto,
-                            size: 88,
-                            circle: true,
-                          )
-                        else
-                          const _DefaultAvatar(size: 88),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.white,
-                                width: 2,
+                  // ── Header: photo, name and phone, like a profile card ──
+                  Row(
+                    children: [
+                      GestureDetector(
+                        onTap: _changePhoto,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            if (self != null || ownPhoto != null)
+                              MemberAvatar(
+                                initials: self?.initials ?? '',
+                                color: const CategoryColor(
+                                  AppColors.primary,
+                                  AppColors.primarySoft,
+                                ),
+                                photoUrl: ownPhoto == null
+                                    ? self?.photoUrl
+                                    : null,
+                                photoFile: ownPhoto,
+                                size: 76,
+                                circle: true,
+                              )
+                            else
+                              const _DefaultAvatar(size: 76),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: AppColors.surface,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 12,
+                                  color: AppColors.white,
+                                ),
                               ),
                             ),
-                            child: const Icon(
-                              Icons.photo_camera_outlined,
-                              size: 14,
-                              color: AppColors.white,
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              self?.fullName ?? 'My profile',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.title.copyWith(fontSize: 22),
+                            ),
+                            const SizedBox(height: 4),
+                            if (phone != null)
+                              Text(
+                                _formatPhone(phone),
+                                style: AppTextStyles.body.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              )
+                            else if (auth.isLoadingProfile)
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.primary,
+                                ),
+                              )
+                            else
+                              Text('—', style: AppTextStyles.body),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  // ── Two pill buttons, side by side ──
+                  Row(
+                    children: [
+                      if (self != null) ...[
+                        Expanded(
+                          child: _PillButton(
+                            icon: Icons.edit_outlined,
+                            label: 'Edit',
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.editMember,
+                              arguments: self,
                             ),
                           ),
                         ),
+                        const SizedBox(width: 12),
                       ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    self?.fullName ?? 'My profile',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.title.copyWith(fontSize: 20),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.phone_iphone_rounded,
-                          size: 16,
-                          color: AppColors.primary,
+                      Expanded(
+                        child: _PillButton(
+                          icon: Icons.photo_camera_outlined,
+                          label: 'Change photo',
+                          onTap: _changePhoto,
                         ),
-                        const SizedBox(width: 6),
-                        if (phone != null)
-                          Text(
-                            _formatPhone(phone),
-                            style: AppTextStyles.label.copyWith(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          )
-                        else if (auth.isLoadingProfile)
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primary,
-                            ),
-                          )
-                        else
-                          Text(
-                            '—',
-                            style: AppTextStyles.label.copyWith(
-                              color: AppColors.primary,
-                            ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  // ── Groups ──
+                  ProfileMenuGroup(
+                    children: [
+                      ProfileMenuTile(
+                        icon: Icons.person_remove_outlined,
+                        title: 'Delete member',
+                        subtitle: family.hasLoaded
+                            ? '${family.members.length} ${family.members.length == 1 ? 'member' : 'members'} in your family'
+                            : 'Remove someone from your family',
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.deleteMembers,
+                        ),
+                      ),
+                      ProfileMenuTile(
+                        icon: Icons.cloud_upload_outlined,
+                        title: 'Cloud storage',
+                        subtitle: 'Sync your documents',
+                        onTap: () => showCloudStorageSheet(context),
+                        trailing: Text(
+                          'Free',
+                          style: AppTextStyles.small.copyWith(
+                            color: AppColors.success,
+                            fontWeight: FontWeight.w700,
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  ProfileMenuGroup(
+                    children: [
+                      ProfileMenuTile(
+                        icon: Icons.logout_rounded,
+                        title: 'Log out',
+                        danger: true,
+                        loading: _loggingOut,
+                        onTap: _loggingOut ? null : () => _logout(),
+                      ),
+                      ProfileMenuTile(
+                        icon: Icons.no_accounts_outlined,
+                        title: 'Delete account',
+                        subtitle: 'Permanently remove your account',
+                        danger: true,
+                        loading: _deletingAccount,
+                        onTap: _deletingAccount || _loggingOut
+                            ? null
+                            : _confirmDeleteAccount,
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-
-            // ── Menu ──
-            Text('Family', style: AppTextStyles.label),
-            const SizedBox(height: 10),
-            if (self != null) ...[
-              ProfileMenuTile(
-                icon: Icons.edit_outlined,
-                title: 'Edit my details',
-                subtitle: 'Name, photo, date of birth, mobile',
-                onTap: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.editMember,
-                  arguments: self,
-                ),
+            // Version stays at the bottom of the screen.
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12, top: 4),
+              child: Text(
+                _version == null ? '' : 'Version $_version',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.caption,
               ),
-              const SizedBox(height: 10),
-            ],
-            ProfileMenuTile(
-              icon: Icons.person_remove_outlined,
-              title: 'Delete member',
-              subtitle: family.hasLoaded
-                  ? '${family.members.length} ${family.members.length == 1 ? 'member' : 'members'} in your family'
-                  : 'Remove someone from your family',
-              onTap: () =>
-                  Navigator.pushNamed(context, AppRoutes.deleteMembers),
-            ),
-            const SizedBox(height: 24),
-            Text('Storage', style: AppTextStyles.label),
-            const SizedBox(height: 10),
-            ProfileMenuTile(
-              icon: Icons.cloud_upload_outlined,
-              title: 'Cloud storage',
-              subtitle: 'Sync your documents',
-              onTap: () => showCloudStorageSheet(context),
-              trailing: Text(
-                'Free',
-                style: AppTextStyles.small.copyWith(
-                  color: AppColors.success,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text('Account', style: AppTextStyles.label),
-            const SizedBox(height: 10),
-            ProfileMenuTile(
-              icon: Icons.logout_rounded,
-              title: 'Log out',
-              danger: true,
-              loading: _loggingOut,
-              onTap: _loggingOut ? null : () => _logout(),
-            ),
-            const SizedBox(height: 10),
-            ProfileMenuTile(
-              icon: Icons.no_accounts_outlined,
-              title: 'Delete account',
-              subtitle: 'Permanently remove your account',
-              danger: true,
-              loading: _deletingAccount,
-              onTap: _deletingAccount || _loggingOut
-                  ? null
-                  : _confirmDeleteAccount,
-            ),
-            const SizedBox(height: 32),
-            Text(
-              _version == null ? '' : 'Version $_version',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.caption,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Rounded outlined pill with an icon and label, used under the header.
+class _PillButton extends StatelessWidget {
+  const _PillButton({required this.icon, required this.label, this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.white,
+      shape: const StadiumBorder(side: BorderSide(color: AppColors.border)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: AppColors.textPrimary),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.label.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

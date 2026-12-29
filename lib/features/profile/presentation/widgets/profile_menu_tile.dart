@@ -3,7 +3,50 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 
-/// White row with an icon, title, optional subtitle and a chevron.
+/// One white group of rows, split by thin dividers (like a settings list).
+class ProfileMenuGroup extends StatelessWidget {
+  const ProfileMenuGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) {
+        rows.add(
+          const Divider(
+            height: 1,
+            thickness: 1,
+            indent: 64,
+            color: AppColors.border,
+          ),
+        );
+      }
+      rows.add(children[i]);
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F172A),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Column(children: rows),
+      ),
+    );
+  }
+}
+
+/// A row inside [ProfileMenuGroup]: icon, title, optional subtitle and a
+/// chevron (or [trailing]).
 class ProfileMenuTile extends StatelessWidget {
   const ProfileMenuTile({
     super.key,
@@ -30,28 +73,19 @@ class ProfileMenuTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = danger ? AppColors.error : AppColors.primary;
     return Material(
-      color: AppColors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppColors.border),
-      ),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: danger ? AppColors.errorSoft : AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(icon, color: color, size: 22),
+              Icon(
+                icon,
+                color: danger ? AppColors.error : AppColors.textPrimary,
+                size: 24,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,7 +97,7 @@ class ProfileMenuTile extends StatelessWidget {
                       ),
                     ),
                     if (subtitle != null) ...[
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(subtitle!, style: AppTextStyles.small),
                     ],
                   ],
