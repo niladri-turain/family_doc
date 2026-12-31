@@ -5,9 +5,7 @@ import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_primary_button.dart';
-import 'widgets/welcome_illustration.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -33,12 +31,14 @@ class WelcomeScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: AppLogo(showTagline: true),
+                    Center(
+                      child: Image.asset(
+                        'assets/icon/logo_art.png',
+                        width: 300,
+                        height: 300,
+                        semanticLabel: AppStrings.appName,
+                      ),
                     ),
-                    const SizedBox(height: 24),
-                    const WelcomeIllustration(),
                     const SizedBox(height: AppSizes.xxl),
                     Text(AppStrings.welcomeTitle, style: AppTextStyles.display),
                     const SizedBox(height: AppSizes.md),

@@ -1,6 +1,6 @@
 {
-    "name": "DMS",
-    "short_name": "DMS",
+    "name": "Smart Doc Store",
+    "short_name": "Smart Doc Store",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#4338CA",

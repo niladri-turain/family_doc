@@ -34,23 +34,27 @@ class AppLogo extends StatelessWidget {
         ),
         if (showName) ...[
           const SizedBox(width: 10),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                AppStrings.appName,
-                style: AppTextStyles.title.copyWith(fontSize: size * 0.56),
-              ),
-              if (showTagline)
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  AppStrings.tagline,
-                  style: AppTextStyles.body.copyWith(
-                    fontSize: size * 0.3,
-                    color: AppColors.textSecondary,
-                  ),
+                  AppStrings.appName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.title.copyWith(fontSize: size * 0.56),
                 ),
-            ],
+                if (showTagline)
+                  Text(
+                    AppStrings.tagline,
+                    style: AppTextStyles.body.copyWith(
+                      fontSize: size * 0.3,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ],

@@ -1,7 +1,7 @@
 class AppStrings {
   AppStrings._();
 
-  static const String appName = 'DMS';
+  static const String appName = 'Smart Doc Store';
   static const String tagline = 'Document Management System';
 
   // Welcome

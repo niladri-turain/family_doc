@@ -11,6 +11,9 @@ Future<void> main() async {
 
   final loggedIn = await sl<TokenStorage>().hasToken;
   runApp(
-    FamilyDocApp(initialRoute: loggedIn ? AppRoutes.family : AppRoutes.welcome),
+    FamilyDocApp(
+      initialRoute: loggedIn ? AppRoutes.family : AppRoutes.welcome,
+      showSplash: true,
+    ),
   );
 }
