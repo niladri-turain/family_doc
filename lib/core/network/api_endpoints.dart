@@ -6,7 +6,7 @@ class ApiEndpoints {
   /// iOS simulator → http://localhost:PORT, Android emulator → http://10.0.2.2:PORT,
   /// real phone → your computer's LAN IP or the deployed URL.
   //static const String baseUrl = 'https://dms.smscannon.in';
-  static const String baseUrl = 'http://192.168.0.207:3000';
+  static const String baseUrl = 'http://192.168.0.207:3001';
 
   static const Duration timeout = Duration(seconds: 20);
 
@@ -29,4 +29,8 @@ class ApiEndpoints {
 
   // Documents
   static const String documentTypes = '/api/v1/document-types';
+  static const String documents = '/api/v1/documents';
+
+  /// A file (up to 10 MB) takes longer to send than other calls.
+  static const Duration uploadTimeout = Duration(seconds: 90);
 }

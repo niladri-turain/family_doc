@@ -82,6 +82,7 @@ class ApiClient {
     Map<String, String> fields = const {},
     Map<String, String> files = const {},
     bool auth = true,
+    Duration timeout = ApiEndpoints.timeout,
   }) async {
     final uri = _uri(endpoint, null);
     final request = http.MultipartRequest(method, uri)
@@ -98,6 +99,7 @@ class ApiClient {
     }
     return _execute(
       request,
+      timeout: timeout,
       logBody: {
         ...fields,
         for (final e in files.entries)
@@ -126,7 +128,11 @@ class ApiClient {
     '$_baseUrl$endpoint',
   ).replace(queryParameters: query?.map((k, v) => MapEntry(k, '$v')));
 
-  Future<dynamic> _execute(http.BaseRequest request, {Object? logBody}) async {
+  Future<dynamic> _execute(
+    http.BaseRequest request, {
+    Object? logBody,
+    Duration timeout = ApiEndpoints.timeout,
+  }) async {
     final method = request.method;
     final uri = request.url;
     ApiLogger.request(
@@ -140,7 +146,7 @@ class ApiClient {
     final http.Response response;
     try {
       response = await http.Response.fromStream(
-        await _client.send(request).timeout(ApiEndpoints.timeout),
+        await _client.send(request).timeout(timeout),
       );
     } on TimeoutException catch (e) {
       ApiLogger.error(method: method, url: uri, error: e);
@@ -172,6 +178,12 @@ class ApiClient {
       'png' => MediaType('image', 'png'),
       'webp' => MediaType('image', 'webp'),
       'pdf' => MediaType('application', 'pdf'),
+      'gif' => MediaType('image', 'gif'),
+      'avif' => MediaType('image', 'avif'),
+      'heic' => MediaType('image', 'heic'),
+      'heif' => MediaType('image', 'heif'),
+      'bmp' => MediaType('image', 'bmp'),
+      'tif' || 'tiff' => MediaType('image', 'tiff'),
       _ => MediaType('image', 'jpeg'),
     };
   }

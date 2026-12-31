@@ -17,6 +17,7 @@ import '../../../family/data/models/family_member.dart';
 import '../../../assistant/data/ai_consent.dart';
 import '../../../assistant/data/assistant_engine.dart';
 import '../../../assistant/data/gemini_assistant.dart';
+import '../../data/document_service.dart';
 import '../../data/file_actions.dart';
 import '../../data/reading/document_reader.dart';
 import '../../data/models/document_type.dart';
@@ -217,6 +218,8 @@ class _UploadSheetState extends State<_UploadSheet> {
         expiryDate: _expiry,
         text: _text,
       );
+      // The file is already safe on the phone; send it without waiting.
+      unawaited(_send(provider, sl<DocumentService>(), document));
       // Gemini reads the whole file in the background; the save is done.
       if (readIt) unawaited(_readWhole(provider, gemini, document));
       if (mounted) Navigator.pop(context, document);
@@ -224,6 +227,31 @@ class _UploadSheetState extends State<_UploadSheet> {
       if (mounted) {
         setState(() => _error = 'Could not save this file. Please try again.');
       }
+    }
+  }
+
+  /// Uploads a saved document to the server.
+  static Future<void> _send(
+    DocumentProvider provider,
+    DocumentService service,
+    SavedDocument document,
+  ) async {
+    final typeId = document.typeId;
+    // The server only knows its own types (the user's have negative ids).
+    if (typeId == null || typeId < 0) {
+      debugPrint('Upload skipped: "${document.name}" has no server type');
+      return;
+    }
+    try {
+      await service.upload(
+        familyMemberId: document.memberId,
+        documentTypeId: typeId,
+        title: document.name,
+        filePath: await provider.pathOf(document),
+        expiryDate: document.expiryDate,
+      );
+    } catch (e) {
+      debugPrint('Upload failed for "${document.name}": $e');
     }
   }
 
