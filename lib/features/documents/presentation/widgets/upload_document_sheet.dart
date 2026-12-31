@@ -175,7 +175,9 @@ class _UploadSheetState extends State<_UploadSheet> {
       _reading = false;
       _text = scan?.text;
       final found = scan?.expiryDate;
-      if (found != null && _expiry == null) _setExpiry(found, scanned: true);
+      if (found != null && _expiry == null && isFutureDate(found)) {
+        _setExpiry(found, scanned: true);
+      }
     });
   }
 

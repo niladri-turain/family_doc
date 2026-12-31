@@ -5,13 +5,25 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../data/models/saved_document.dart';
 import '../document_format.dart';
 
-/// Date picker for a document's last valid day.
+/// Whether [date] is after today, as an expiry date must be.
+bool isFutureDate(DateTime date, {DateTime? now}) {
+  final today = DateUtils.dateOnly(now ?? DateTime.now());
+  return DateUtils.dateOnly(date).isAfter(today);
+}
+
+/// Date picker for a document's last valid day. Only future days can be
+/// chosen.
 Future<DateTime?> pickExpiryDate(BuildContext context, {DateTime? initial}) {
   final now = DateTime.now();
+  final tomorrow = DateTime(now.year, now.month, now.day + 1);
   return showDatePicker(
     context: context,
-    initialDate: initial ?? DateTime(now.year + 1, now.month, now.day),
-    firstDate: DateTime(now.year - 30),
+    // Opens on the first day that can be chosen. A saved date that has
+    // passed can't be preselected.
+    initialDate: initial != null && isFutureDate(initial, now: now)
+        ? initial
+        : tomorrow,
+    firstDate: tomorrow,
     lastDate: DateTime(now.year + 50),
     helpText: 'Expiry date',
   );
